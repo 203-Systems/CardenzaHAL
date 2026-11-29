@@ -20,7 +20,7 @@ namespace CardenzaHAL::Audio {
 namespace {
 
 i2s_chan_handle_t txChannel = nullptr;
-i2s_slot_mode_t outputMode = I2S_SLOT_MODE_MONO;
+i2s_slot_mode_t outputMode = I2S_SLOT_MODE_STEREO;
 std::atomic<bool> codecReady{false};
 std::mutex codecMutex;
 int64_t nextCodecAttemptUs = 0;

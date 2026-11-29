@@ -195,7 +195,7 @@ These are commands for your consuming firmware. Launcher-distributed application
 | --- | --- | --- |
 | System | Yes | Shared I2C bus and HOME button; failure stops initialization |
 | Keyboard | Yes | Starts background key/LED scanning |
-| Audio | Yes | Configures mono TX and starts the ES8156 codec; a new TX channel is left disabled |
+| Audio | Yes | Configures stereo TX and starts the ES8156 codec; a new TX channel is left disabled |
 | Display | Yes | Prepares the panel; present a frame to reveal it |
 | Storage | No | Attempts to mount `/sdcard` |
 | IR | No | Prepares the transmitter |
@@ -300,7 +300,7 @@ For a native renderer, use `GetPanel()` / `GetPanelIO()`, then the no-argument `
 
 Public API: [`audio/audio.h`](audio/audio.h).
 
-The ES8156 output runs at **44,100 Hz**, using signed 16-bit PCM in **32-bit I2S wire slots**. `Audio::Init()` defaults to mono: one sample per frame is copied to both wire slots. `Audio::Init(I2S_SLOT_MODE_STEREO)` consumes interleaved left/right samples. Disable the native TX channel before changing modes.
+The ES8156 output runs at **44,100 Hz**, using signed 16-bit PCM in **32-bit I2S wire slots**. `Audio::Init()` defaults to stereo and consumes interleaved left/right samples. For one sample per frame, select `Audio::Init(I2S_SLOT_MODE_MONO)` to copy it to both wire slots. Disable the native TX channel before changing modes.
 
 After initialization, enable and write the native channel yourself. This function plays about one second of a quiet 440 Hz tone; call it after successful HAL initialization:
 

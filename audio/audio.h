@@ -9,7 +9,7 @@ namespace CardenzaHAL::Audio {
     // Mono takes one sample per frame and copies
     // it to both wire slots; stereo takes interleaved L/R samples.
     // Switching modes requires a disabled channel. A failed codec can retry.
-    bool Init(i2s_slot_mode_t mode = I2S_SLOT_MODE_MONO);
+    bool Init(i2s_slot_mode_t mode = I2S_SLOT_MODE_STEREO);
     i2s_chan_handle_t GetTxChannel();
 
     bool IsCodecReady();

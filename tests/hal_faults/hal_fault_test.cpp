@@ -53,6 +53,9 @@ void Codec(bool wrongState)
   Fake::fail.clear(); Fake::registers[0x0c] = 0x60; Fake::now += 1000001;
   Require(Init() && IsCodecReady() && !GetTxChannel()->enabled, "HAL could not initialize codec on retry and leave TX ready");
   Require(Fake::registers[0x14] == (42 * 191 + 50) / 100, "codec recovery lost requested volume");
+  Require(GetTxChannel()->slotMode == I2S_SLOT_MODE_STEREO, "default TX must consume stereo frames");
+  Require(Init(I2S_SLOT_MODE_MONO) && GetTxChannel()->slotMode == I2S_SLOT_MODE_MONO, "explicit mono TX failed");
+  Require(Init() && GetTxChannel()->slotMode == I2S_SLOT_MODE_STEREO, "default init must restore stereo");
   Require(i2s_channel_enable(GetTxChannel()) == ESP_OK, "TX enable failed");
   Fake::fail = "i2c";
   Require(!SetVolume(61) && !IsCodecReady(), "failed volume write was reported successful");

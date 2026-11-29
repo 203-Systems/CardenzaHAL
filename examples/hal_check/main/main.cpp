@@ -91,7 +91,7 @@ void AudioTask(void*)
     Held held{};
     std::array<float, kVoices> phase{};
     std::array<float, kVoices> gain{};
-    int16_t block[kBlockFrames];
+    int16_t block[kBlockFrames][2];
     for (;;)
     {
         xQueuePeek(g_held, &held, 0);
@@ -113,7 +113,7 @@ void AudioTask(void*)
                 sample += gain[voice] * std::sin(6.2831853f * phase[voice]);
             }
             const int value = static_cast<int>(sample * 32767.0f);
-            block[frame] = static_cast<int16_t>(value > 32767 ? 32767 : (value < -32768 ? -32768 : value));
+            block[frame][0] = block[frame][1] = static_cast<int16_t>(value > 32767 ? 32767 : (value < -32768 ? -32768 : value));
             const int magnitude = value < 0 ? -value : value;
             if (magnitude > peak) peak = magnitude;
         }

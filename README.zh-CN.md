@@ -182,7 +182,7 @@ python3 components/CardenzaHAL/tools/cardenza.py build   # 或者在激活了 ES
 | --- | --- | --- |
 | System | 是 | 初始化共享 I2C 总线和 HOME 键；失败则立即返回 |
 | Keyboard | 是 | 启动后台按键与 LED 扫描 |
-| Audio | 是 | 配置单声道 TX 并启动 ES8156；新建的 TX 通道保持禁用 |
+| Audio | 是 | 配置双声道 TX 并启动 ES8156；新建的 TX 通道保持禁用 |
 | Display | 是 | 准备屏幕，提交一帧后才显示 |
 | Storage | 否 | 尝试挂载 `/sdcard` |
 | IR | 否 | 准备红外发射器 |
@@ -287,7 +287,7 @@ for (;;) {
 
 接口：[`audio/audio.h`](audio/audio.h)。
 
-ES8156 输出采样率为 **44,100 Hz**，应用提供有符号 **16 位 PCM**，I2S 线上使用 **32 位时隙**。`Audio::Init()` 默认单声道，每帧一个采样复制到左右两个时隙；`Audio::Init(I2S_SLOT_MODE_STEREO)` 接收左右交错采样。切换声道模式前必须禁用原生 TX 通道。
+ES8156 输出采样率为 **44,100 Hz**，应用提供有符号 **16 位 PCM**，I2S 线上使用 **32 位时隙**。`Audio::Init()` 默认双声道，接收左右交错的采样。每帧只提供一个采样时，使用 `Audio::Init(I2S_SLOT_MODE_MONO)` 将其复制到左右两个时隙。切换声道模式前必须禁用原生 TX 通道。
 
 初始化后，由应用启用通道并写入 PCM。下面的函数会播放约一秒、较低电平的 440 Hz 音调，在 HAL 成功初始化后调用：
 

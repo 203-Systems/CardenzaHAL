@@ -204,7 +204,7 @@ inline int gptimer_disable(gptimer_handle_t h) { h->enabled = false; return ESP_
 inline int gptimer_del_timer(gptimer_handle_t h) { --Fake::timers; delete h; return ESP_OK; }
 inline int gptimer_get_raw_count(gptimer_handle_t, std::uint64_t* count) { *count = 0; return ESP_OK; }
 
-struct I2sChannel { bool enabled = false, rx = false; int port = 0; };
+struct I2sChannel { bool enabled = false, rx = false; int port = 0; int slotMode = 0; };
 using i2s_chan_handle_t = I2sChannel*;
 using i2s_port_t = int;
 using i2s_slot_mode_t = int;
@@ -234,9 +234,12 @@ inline int i2s_new_channel(const i2s_chan_config_t* cfg, i2s_chan_handle_t* tx, 
   return ESP_OK;
 }
 inline int i2s_del_channel(i2s_chan_handle_t h) { delete h; return ESP_OK; }
-inline int i2s_channel_init_std_mode(i2s_chan_handle_t, const i2s_std_config_t*) { Fake::clockOwner = 1; return ESP_OK; }
+inline int i2s_channel_init_std_mode(i2s_chan_handle_t h, const i2s_std_config_t* cfg) { h->slotMode = cfg->slot_cfg.slot_mode; Fake::clockOwner = 1; return ESP_OK; }
 inline int i2s_channel_init_pdm_rx_mode(i2s_chan_handle_t, const i2s_pdm_rx_config_t*) { Fake::clockOwner = 2; return Fake::Result("mic_init"); }
-inline int i2s_channel_reconfig_std_slot(i2s_chan_handle_t h, const i2s_std_slot_config_t*) { return h->enabled ? ESP_ERR_INVALID_STATE : ESP_OK; }
+inline int i2s_channel_reconfig_std_slot(i2s_chan_handle_t h, const i2s_std_slot_config_t* cfg) {
+  if (h->enabled) return ESP_ERR_INVALID_STATE;
+  h->slotMode = cfg->slot_mode; return ESP_OK;
+}
 inline int i2s_channel_reconfig_std_gpio(i2s_chan_handle_t h, const i2s_std_gpio_config_t*) {
   if (h->enabled) return ESP_ERR_INVALID_STATE;
   if (Fake::Bad("speaker_pins")) return ESP_FAIL;

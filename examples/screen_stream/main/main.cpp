@@ -114,21 +114,20 @@ void Tone(void*)
         vTaskDelete(nullptr);
     }
     constexpr int kBlock = 256;
-    int16_t mono[kBlock], stereo[2 * kBlock];
+    int16_t stereo[2 * kBlock];
     float phase = 0;
     const float step = 2.0f * 3.14159265f * 440.0f / CardenzaHAL::USB::kSampleRate;
     for (;;)
     {
         for (int index = 0; index < kBlock; ++index)
         {
-            mono[index] = static_cast<int16_t>(1500.0f * std::sin(phase));
-            stereo[2 * index] = stereo[2 * index + 1] = mono[index];
+            stereo[2 * index] = stereo[2 * index + 1] = static_cast<int16_t>(1500.0f * std::sin(phase));
             phase += step;
             if (phase > 6.2831853f) phase -= 6.2831853f;
         }
         CardenzaHAL::USB::AudioWrite(stereo, kBlock);
         size_t written = 0;
-        i2s_channel_write(tx, mono, sizeof(mono), &written, portMAX_DELAY);
+        i2s_channel_write(tx, stereo, sizeof(stereo), &written, portMAX_DELAY);
     }
 }
 
