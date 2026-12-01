@@ -8,12 +8,17 @@
 //
 // It sets the register through Audio::detail::SetVolumeRegister, the same single output level the board's volume
 // setting applies: the HAL's fade around a settings write (Audio::detail::Duck) and a codec restart come back to
-// the register set here, not to the board's volume. Changing the board's volume itself (the HOME menu, USB) sets
-// the codec to that level's register; the screen here does not follow it.
+// the register set here, not to the board's volume. The test holds its register: if anything else sets the codec's
+// level (the board's volume from the HOME menu or USB), it is logged and the test's level comes back, ramped.
 //
-// Keys: ADD / SUB (del, \) 0.5 dB up / down, held they repeat; with FN held, to the next recommended level (green:
-// every 6 dB from full scale, screen.h); 1 marks the quietest heard,
-// 2 the most comfortable (again: moves the mark); space pauses the music.
+// Keys: ADD / SUB (del, \) 0.5 dB up / down, held they repeat; with FN held, one press to the next recommended
+// level (green: every 6 dB from full scale, screen.h), never repeated; 1 marks the quietest heard, 2 the most
+// comfortable (again: moves the mark); space pauses the music.
+//
+// Never loud in a rush (the user's headphones, 2026-12-01: a held FN + ADD went from -42 dB towards 0 dB in under
+// a second): above the comfortable mark (or -30 dB while there is none) the level rises only half a decibel a
+// press or a repeat, repeats no faster than every 100 ms (5 dB/s), and FN jumps no higher; and the codec follows
+// every change ramped, at most 1 dB a frame (5 dB in 100 ms), up or down.
 // The marks: on the screen, in the log ("VOLTEST mark=1 register=49 db=-71.0") and, with a card, in
 // /sdcard/Apps/VolumeCheck/marks.txt (read back at the next start).
 
@@ -57,6 +62,8 @@ constexpr uint8_t kKeyOne = 2;
 constexpr uint8_t kKeyTwo = 3;
 constexpr int kStartRegister = kUnity - 84;  // -42 dB (x1/128, green): start quiet
 constexpr int kBlockFrames = 256;
+constexpr int64_t kRepeatDelayUs = 400 * 1000;
+constexpr int64_t kRepeatUs = 90 * 1000, kRepeatFastUs = 45 * 1000;  // (after 10 repeats: fast; calm: screen.h)
 
 Music g_music;
 std::atomic<bool> g_playing{true};
@@ -170,7 +177,9 @@ extern "C" void app_main()
 
     bool audio = Audio::Init(I2S_SLOT_MODE_STEREO);
     if (audio) audio = i2s_channel_enable(Audio::GetTxChannel()) == ESP_OK;
-    Apply(view.volume);
+    // Before the music starts: the codec goes to the test's level at once (nothing sounds yet).
+    int applied = view.volume;
+    Apply(applied);
     if (audio) xTaskCreatePinnedToCore(AudioTask, "music", 4096, nullptr, 10, nullptr, 1);
     else ESP_LOGE(kTag, "no audio output");
 
@@ -193,12 +202,18 @@ extern "C" void app_main()
             if (key >= 1 && key <= Keyboard::KEY_COUNT) down[key] = true;
         }
         const bool fn = down[Keyboard::kKeyFn];
-        auto adjust = [&](int direction) {
-            int next = fn ? NextGolden(view.volume, direction) : view.volume + direction;
-            next = next < kLowest ? kLowest : next > kUnity ? kUnity : next;
+        // A step (screen.h NextVolume): 0.5 dB, or with FN (a press, never repeated) to the next green one, never
+        // past the ceiling upwards.
+        auto adjust = [&](int direction, bool jump) {
+            bool refused = false;
+            const int next = NextVolume(view, direction, jump, refused);
+            if (refused)
+            {
+                std::snprintf(toast, sizeof(toast), "高于舒适音量：每次只升 0.5 dB");
+                toastUntil = now + 2000 * 1000;
+            }
             if (next == view.volume) return;
             view.volume = next;
-            Apply(next);
             changedAt = now;
         };
         for (uint8_t key = 1; key <= Keyboard::KEY_COUNT; ++key)
@@ -206,16 +221,17 @@ extern "C" void app_main()
             const bool pressed = down[key] && !held[key];
             if ((key == kKeyAdd || key == kKeySub) && down[key])
             {
+                const int direction = key == kKeyAdd ? 1 : -1;
                 if (pressed)
                 {
-                    adjust(key == kKeyAdd ? 1 : -1);
-                    repeatAt = now + 400 * 1000;
+                    adjust(direction, fn);
+                    repeatAt = now + kRepeatDelayUs;
                     repeats = 0;
                 }
-                else if (now >= repeatAt)
+                else if (!fn && now >= repeatAt)  // FN jumps never repeat
                 {
-                    adjust(key == kKeyAdd ? 1 : -1);
-                    repeatAt = now + (repeats < 10 ? 90 : 45) * 1000;
+                    adjust(direction, false);
+                    repeatAt = now + (CalmRise(view, direction) ? kCalmRepeatMs * 1000LL : repeats < 10 ? kRepeatUs : kRepeatFastUs);
                     ++repeats;
                 }
             }
@@ -237,6 +253,19 @@ extern "C" void app_main()
                 g_playing.store(view.playing);
             }
             held[key] = down[key];
+        }
+        // The codec: held at the test's level (anything else that set it is logged, and the level ramps back from
+        // there), and every change ramped, at most kRampPerFrame registers (1 dB) a frame.
+        if (const int codec = Audio::detail::VolumeRegister(); codec != applied)
+        {
+            std::printf("VOLTEST codec set elsewhere register=%d db=%.1f, back to register=%d\n", codec,
+                        static_cast<double>(RegisterDb(codec)), view.volume);
+            applied = codec;
+        }
+        if (applied != view.volume)
+        {
+            applied = RampToward(applied, view.volume);
+            Apply(applied);
         }
         if (changedAt >= 0 && now - changedAt > 1000 * 1000)
         {

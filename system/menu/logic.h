@@ -46,8 +46,7 @@ namespace CardenzaHAL::SystemMenu::detail {
     //   Value     one setting being changed: its value large over a track (the Launcher's Backlight page);
     //             ; , less, . / more (as the Launcher's: up and previous less), live; ENTER keeps, ESC puts
     //             back what it was. The volumes show their level (0-127) and, small beside it, what it is in dB;
-    //             a press is one level (0.5 or 1 dB), and held past the fast repeat a key moves kVolumeFastStep
-    //             levels at a time
+    //             a press is one level (0.5 or 1 dB); held, see Apply and CalmRepeat
     //   Language  the Launcher's languages, each in its own script (its Language card); ENTER takes one
     //   Landing   the browser notice (Settings::Id::WebUsbLanding): first time only, always, never; a list like
     //             the languages', ENTER takes one (from the next time a computer finds the board)
@@ -93,25 +92,34 @@ namespace CardenzaHAL::SystemMenu::detail {
     // selection in sight. A list of `count` rows.
     bool Move(ListState& list, int delta, int count);
     // `fast`: an Up or Down held past the fast repeat (KeyRepeat::Fast): the volumes' value page then moves
-    // kVolumeFastStep levels a repeat, so 128 levels are crossed in about 3 s (a press and the first 1.5 s of
-    // repeats stay one level each, to stop exactly where wanted).
+    // kVolumeFastStep levels a repeat (a press and the first 1.5 s of repeats stay one level each, to stop
+    // exactly where wanted). Never louder in a rush: the volume is raised fast only up to the default level (43,
+    // -42 dB, comfortable on headphones), where a fast raise stops; at and above it a raise is one level (0.5 dB)
+    // a repeat, and the repeat stays calm (CalmRepeat). Lowering it, and the limit, go fast either way.
     inline constexpr int kVolumeFastStep = 4;
     Outcome Apply(State& state, Key key, bool fast = false);
+    // The held key raises the volume at or above the default level on its value page: KeyRepeat then repeats it
+    // calmly, every kKeyRepeatMs (110 ms) after the first 400 ms and never faster: at most 0.5 dB a repeat,
+    // about 4.5 dB/s, 43 to 127 in about 9 s (the user's headphones, 2026-12-01: a key held must not race the
+    // volume to full scale).
+    bool CalmRepeat(const State& state, Key held);
 
     // A key held down, as the menu sees it: the first press at once, then repeats for Up and Down only (a
     // held Select or Back must not run on into what comes after it), when the Launcher's lists repeat
     // (its uiKeyRepeatDue: after 400 ms every 110 ms, after 1.5 s every 50 ms).
     class KeyRepeat {
       public:
-        // `held` is the key down now (None: none). Returns the key to act on at this moment, or None.
-        Key Update(Key held, uint32_t nowMs);
-        // Up or Down held long enough to repeat fast (the Launcher's 1.5 s).
+        // `held` is the key down now (None: none). Returns the key to act on at this moment, or None. `calm`:
+        // repeat at the slow rate only (CalmRepeat), however long it is held.
+        Key Update(Key held, uint32_t nowMs, bool calm = false);
+        // Up or Down held long enough to repeat fast (the Launcher's 1.5 s), and not calm.
         bool Fast(uint32_t nowMs) const;
 
       private:
         Key held_ = Key::None;
         uint32_t since_ = 0;
         uint32_t last_ = 0;
+        bool calm_ = false;
     };
 
     // The Launcher's NVS value launcher/lang (0 English, 1 Simplified Chinese, 2 read as 1, 3 Japanese,

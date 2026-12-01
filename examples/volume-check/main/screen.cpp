@@ -15,6 +15,41 @@ int NextGolden(int value, int direction)
     return value;
 }
 
+int QuickCeiling(const View& view)
+{
+    return view.mark[1] >= 0 ? view.mark[1] : kQuickCeiling;
+}
+
+int NextVolume(const View& view, int direction, bool jump, bool& refused)
+{
+    refused = false;
+    const int ceiling = QuickCeiling(view);
+    int next = view.volume + direction;
+    if (jump)
+    {
+        const int golden = NextGolden(view.volume, direction);
+        if (direction < 0 || golden <= ceiling) next = golden;
+        else if (view.volume >= ceiling)
+        {
+            refused = true;
+            next = view.volume;
+        }
+        else next = ceiling;  // up to the ceiling, no further
+    }
+    return next < kLowest ? kLowest : next > kUnity ? kUnity : next;
+}
+
+bool CalmRise(const View& view, int direction)
+{
+    return direction > 0 && view.volume >= QuickCeiling(view);
+}
+
+int RampToward(int applied, int target)
+{
+    const int gap = target - applied;
+    return applied + (gap > kRampPerFrame ? kRampPerFrame : gap < -kRampPerFrame ? -kRampPerFrame : gap);
+}
+
 namespace {
 
 constexpr uint16_t kGreen = static_cast<uint16_t>((72 >> 3) << 11 | (224 >> 2) << 5 | (112 >> 3));  // Play green
