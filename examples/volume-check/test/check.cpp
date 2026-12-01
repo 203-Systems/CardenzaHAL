@@ -2,6 +2,7 @@
 // firmware states them, nothing clipped), and the screen drawn into PNGs (no character the font lacks).
 //   volume_check_test <folder>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -140,7 +141,7 @@ int main(int argc, char** argv)
     view.mark[1] = 136;
     view.volume = 136;
     view.toast = "已标记 2：-27.5 dB，已存到卡上";
-    for (const char* text : {kHint, view.toast, "寄存器 131 · 倍率 ×1/32 · 推荐", "寄存器 136 · 倍率 ×0.0562", "锯齿波 -10 dBFS 已暂停", "1 最小可听 -71.0", "2 最舒服 -27.5"})
+    for (const char* text : {kHint, view.toast, "寄存器 131 · 倍率 ×1/32 · 推荐", "寄存器 136 · 倍率 ×0.0562", "锯齿波 -10 dBFS 已暂停", "1 最小可听 -71.0", "2 最舒服 -27.5", "高于舒适音量：每次只升 0.5 dB"})
         std::printf("width %3d: %s\n", TextWidth(std::strstr(text, "dBFS") || text == kHint ? kTiny : kSmall, text), text);
     Draw(frame, view);
     if (!WritePng(folder + "/marked.png", frame)) ++failures;
@@ -161,6 +162,43 @@ int main(int argc, char** argv)
     view.volume = kLowest;
     Draw(frame, view);
     if (!WritePng(folder + "/lowest.png", frame)) ++failures;
+
+    // Never loud in a rush: from any level, any mark, the keys raise it at most 0.5 dB above the ceiling, an FN
+    // jump never goes past it, and the codec's ramp moves at most 1 dB a frame.
+    for (int mark = -1; mark <= kUnity; mark += mark < 0 ? 1 + kLowest : 7)
+        for (int volume = kLowest; volume <= kUnity; ++volume)
+        {
+            View at;
+            at.volume = volume;
+            at.mark[1] = mark;
+            const int ceiling = QuickCeiling(at);
+            for (bool jump : {false, true})
+            {
+                bool refused = false;
+                const int up = NextVolume(at, 1, jump, refused);
+                const bool ok = up >= volume && (volume < ceiling ? up <= std::max(ceiling, volume + 1) : up <= volume + 1) &&
+                                (!jump || volume < ceiling || up == volume) && (!refused || (jump && up == volume)) &&
+                                CalmRise(at, 1) == (volume >= ceiling) && !CalmRise(at, -1);
+                const int downStep = NextVolume(at, -1, jump, refused);
+                if (!ok || downStep > volume || refused)
+                {
+                    std::printf("FAIL: step from %d (mark %d, jump %d): up %d down %d\n", volume, mark, jump ? 1 : 0, up, downStep);
+                    ++failures;
+                }
+            }
+        }
+    if (QuickCeiling(View{}) != kUnity - 60) { std::printf("FAIL: the ceiling without a mark is not -30 dB\n"); ++failures; }
+    for (int from = kLowest; from <= kUnity; from += 5)
+        for (int to = kLowest; to <= kUnity; to += 3)
+        {
+            const int next = RampToward(from, to);
+            if (std::abs(next - from) > kRampPerFrame || std::abs(to - next) > std::abs(to - from) ||
+                (std::abs(to - from) <= kRampPerFrame && next != to))
+            {
+                std::printf("FAIL: ramp %d to %d gave %d\n", from, to, next);
+                ++failures;
+            }
+        }
     if (MissingGlyphs() != 0) { std::printf("FAIL: %d characters the font lacks\n", MissingGlyphs()); ++failures; }
     std::printf(failures == 0 ? "ok\n" : "%d failures\n", failures);
     return failures == 0 ? 0 : 1;

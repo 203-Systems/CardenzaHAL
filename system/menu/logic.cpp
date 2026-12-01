@@ -145,11 +145,18 @@ void ApplyValue(State& state, Key key, bool fast, Outcome& outcome)
     const int now = state.values[Settings::detail::Index(state.editing)];
     const bool volume = state.editing == Settings::Id::Volume || state.editing == Settings::Id::VolumeLimit;
     const int step = Settings::detail::kInfo[Settings::detail::Index(state.editing)].step * (fast && volume ? kVolumeFastStep : 1);
+    int next = now + Delta(key) * step;
+    if (state.editing == Settings::Id::Volume && next > now)
+    {
+        // Louder: fast only up to the default level, then a level at a time.
+        constexpr int kDefault = Settings::detail::kVolumeDefaultLevel;
+        next = now >= kDefault ? now + 1 : std::min(next, kDefault);
+    }
     switch (key)
     {
         case Key::Up:
         case Key::Down:
-            SetValue(state, outcome, state.editing, now + Delta(key) * step);
+            SetValue(state, outcome, state.editing, next);
             break;
         case Key::Select: Open(state, outcome, Page::Settings); break;
         case Key::Back:
@@ -260,8 +267,9 @@ void SizeText(uint64_t bytes, char* out, std::size_t size)
         std::snprintf(out, size, "%u KB", static_cast<unsigned>((bytes + 512) / 1024));
 }
 
-Key KeyRepeat::Update(Key held, uint32_t nowMs)
+Key KeyRepeat::Update(Key held, uint32_t nowMs, bool calm)
 {
+    calm_ = calm;
     if (held != held_)
     {
         held_ = held;
@@ -269,14 +277,25 @@ Key KeyRepeat::Update(Key held, uint32_t nowMs)
         return held;
     }
     if (held != Key::Up && held != Key::Down) return Key::None;
-    if (!launcher::uiKeyRepeatDue(nowMs - since_, nowMs - last_)) return Key::None;
+    const uint32_t heldMs = nowMs - since_;
+    // Calm: the slow repeat however long it is held (as if it were never held 1.5 s).
+    const bool due = calm ? heldMs >= launcher::kKeyRepeatDelayMs && nowMs - last_ >= launcher::kKeyRepeatMs
+                          : launcher::uiKeyRepeatDue(heldMs, nowMs - last_);
+    if (!due) return Key::None;
     last_ = nowMs;
     return held;
 }
 
 bool KeyRepeat::Fast(uint32_t nowMs) const
 {
-    return (held_ == Key::Up || held_ == Key::Down) && nowMs - since_ >= launcher::kKeyRepeatFastAfterMs;
+    return !calm_ && (held_ == Key::Up || held_ == Key::Down) && nowMs - since_ >= launcher::kKeyRepeatFastAfterMs;
+}
+
+bool CalmRepeat(const State& state, Key held)
+{
+    // Key::Down (. and /) is more.
+    return state.page == Page::Value && state.editing == Settings::Id::Volume && held == Key::Down &&
+           state.values[Settings::detail::Index(Settings::Id::Volume)] >= Settings::detail::kVolumeDefaultLevel;
 }
 
 int LanguageIndex(int launcherLang)

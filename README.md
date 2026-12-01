@@ -410,7 +410,8 @@ A short press of HOME (the side key, GPIO0) opens the [system menu](system/menu.
 Settings is the Launcher's Display page in look: a row per setting with its value on the right. ENTER on a value
 opens it as the Launcher's Backlight page (the value large over a track; `;` and `,` less, `.` and `/` more, live:
 the volume is heard and the brightness seen at once; ENTER keeps it, ESC puts back what it was; the volumes show their
-level, 0–127, with its dB small beside it, a level a press and 4 a repeat once held 1.5 s); Language is the
+level, 0–127, with its dB small beside it: a level a press; held, 4 levels a repeat after 1.5 s, but louder than the
+default (43, -42 dB) only a level (0.5 dB) every 110 ms, about 4.5 dB/s, so a held key never races to full scale); Language is the
 Launcher's list of languages, each in its own script; Browser notice (the WebUSB landing page that Chromium browsers
 announce when the board is plugged in: first time only (the default: a new board shows it once, at its first connection), always or never; `webusb_landing` in
 [docs/SETTINGS.md](docs/SETTINGS.md)) is a list of its three choices in the same way, from the next time a computer

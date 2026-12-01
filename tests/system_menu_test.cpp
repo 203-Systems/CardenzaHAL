@@ -51,6 +51,23 @@ void TestKeys()
     assert(!repeat.Fast(launcher::kKeyRepeatFastAfterMs - 1) && repeat.Fast(launcher::kKeyRepeatFastAfterMs));
     assert(repeat.Update(Key::None, 2000) == Key::None);
     assert(!repeat.Fast(9000));
+    {
+        // Calm (raising the volume above the default): the slow repeat however long it is held, never fast.
+        KeyRepeat calm;
+        assert(calm.Update(Key::Down, 0, true) == Key::Down);
+        uint32_t last = 0;
+        int repeats = 0;
+        for (uint32_t t = 1; t <= 10000; ++t)
+            if (calm.Update(Key::Down, t, true) == Key::Down)
+            {
+                assert(t >= launcher::kKeyRepeatDelayMs && t - last >= launcher::kKeyRepeatMs);
+                last = t;
+                ++repeats;
+            }
+        assert(!calm.Fast(10000));
+        // 0.5 dB a repeat: at most about 4.5 dB a second.
+        assert(repeats <= (10000 - launcher::kKeyRepeatDelayMs) / launcher::kKeyRepeatMs + 1 && repeats * 0.5f / 10.0f < 5.0f);
+    }
     // Select and Back never repeat: a held ENTER chooses once.
     assert(repeat.Update(Key::Select, 3000) == Key::Select);
     assert(repeat.Update(Key::Select, 3000 + 5 * launcher::kKeyRepeatDelayMs) == Key::None);
@@ -120,17 +137,30 @@ void TestSettingsPages()
     assert(o.page && state.page == Page::Value && state.editing == Id::Volume && state.original == 70);
     o = Apply(state, Key::Down);
     assert(o.set && o.id == Id::Volume && o.value == 71 && state.values[Index(Id::Volume)] == 71);
-    // Held past the fast repeat: kVolumeFastStep levels a repeat (128 levels in about 3 s).
-    o = Apply(state, Key::Down, true);
-    assert(o.set && o.value == 71 + kVolumeFastStep);
+    // Held past the fast repeat: lowering moves kVolumeFastStep levels a repeat; raising above the default (43,
+    // -42 dB) stays one level, and the repeat is calm there.
     o = Apply(state, Key::Up, true);
-    assert(o.set && o.value == 71);
+    assert(o.set && o.value == 71 - kVolumeFastStep);
+    o = Apply(state, Key::Down, true);
+    assert(o.set && o.value == 71 - kVolumeFastStep + 1);
+    assert(CalmRepeat(state, Key::Down) && !CalmRepeat(state, Key::Up));
+    state.values[Index(Id::Volume)] = 71;
     for (int i = 0; i < 20; ++i) o = Apply(state, Key::Down);
     assert(state.values[Index(Id::Volume)] == 80);  // the limit
     o = Apply(state, Key::Down);
     assert(!o.set && !o.changed);
     o = Apply(state, Key::Down, true);
     assert(!o.set && !o.changed);
+    // Under the default a fast raise goes kVolumeFastStep levels, and stops at the default.
+    state.values[Index(Id::Volume)] = 30;
+    assert(!CalmRepeat(state, Key::Down));
+    o = Apply(state, Key::Down, true);
+    assert(o.value == 30 + kVolumeFastStep);
+    state.values[Index(Id::Volume)] = 41;
+    o = Apply(state, Key::Down, true);
+    assert(o.value == 43 && CalmRepeat(state, Key::Down));
+    o = Apply(state, Key::Down, true);
+    assert(o.value == 44);
     // ESC puts back what it was.
     o = Apply(state, Key::Back);
     assert(o.set && o.id == Id::Volume && o.value == 70 && state.page == Page::Settings);

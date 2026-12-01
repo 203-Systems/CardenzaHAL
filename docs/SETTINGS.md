@@ -61,6 +61,9 @@ half decibel from -48 dB up and a whole decibel at the quiet end. Every level is
   the DAC's full scale on the jack: loud on most headphones.
 - Lower levels (1–31) are for quiet rooms and sensitive in-ear headphones.
 - Above 0 dB: never. A firmware that needs more level raises its own mix (under full scale).
+- Never louder in a rush: a held key in the HOME menu raises the volume above the default only a level (0.5 dB)
+  every 110 ms, about 4.5 dB/s (`CalmRepeat` in `system/menu/logic.h`); lowering it, and raising it under the
+  default, may go 4 levels a repeat. A firmware's own volume keys should do the same.
 
 **The green anchors.** Every 12 registers (6 dB) down from full scale the codec's multiplier is an exact 1/2^n
 (-6.02 dB each, 0.02 dB from the register's -6.0): a level there scales the samples as a shift does.

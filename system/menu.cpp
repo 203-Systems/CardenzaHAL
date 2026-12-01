@@ -441,7 +441,8 @@ void RunMenu()
         if (!g_enabled.load()) break;
         const uint32_t now = NowMs();
         const detail::Key held = HeldKey();
-        detail::Key act = repeat.Update(held, now);
+        // Raising the volume above the comfortable default repeats calmly (detail::CalmRepeat).
+        detail::Key act = repeat.Update(held, now, detail::CalmRepeat(scene.view.state, held));
         if (const auto injected = static_cast<detail::Key>(g_injectedKey.exchange(0)); injected != detail::Key::None)
             act = injected;
         const bool funcDown = System::detail::HomeButtonRaw();

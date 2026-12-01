@@ -24,6 +24,23 @@ inline bool Golden(int value) { return value >= kLowest && value <= kUnity && (k
 inline int GoldenShift(int value) { return (kUnity - value) / 12; }  // x 1 / 2^shift
 int NextGolden(int value, int direction);  // the next green one up (1) or down (-1), value if none
 
+struct View;
+
+// Never loud in a rush (the user's headphones, 2026-12-01): above the ceiling (the comfortable mark, or -30 dB
+// while there is none) the level rises 0.5 dB a press or repeat and no faster than every kCalmRepeatMs, FN jumps go
+// no higher than the ceiling, and the codec follows every change ramped by at most kRampPerFrame registers.
+inline constexpr int kQuickCeiling = kUnity - 60;  // -30 dB
+inline constexpr int kCalmRepeatMs = 100;          // 0.5 dB each: at most 5 dB/s
+inline constexpr int kRampPerFrame = 2;            // 1 dB per 20 ms frame: 5 dB per 100 ms
+int QuickCeiling(const View& view);
+// The level after ADD (1) or SUB (-1), `jump` with FN (a press only: FN never repeats). `refused`: a jump up
+// above the ceiling, which moves nothing.
+int NextVolume(const View& view, int direction, bool jump, bool& refused);
+// A held rise at or above the ceiling repeats calmly.
+bool CalmRise(const View& view, int direction);
+// The codec's register a frame later on the way from `applied` to `target`.
+int RampToward(int applied, int target);
+
 struct View
 {
     int volume = 0;           // the register
