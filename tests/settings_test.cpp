@@ -242,13 +242,11 @@ void TestFromFlash()
     Loaded loaded = FromFlash(Flash(-1, -1));
     assert(loaded.values == Defaults() && loaded.found == 0);
     assert(loaded.values[Index(Id::Volume)] == 43 && loaded.values[Index(Id::VolumeLimit)] == 127);
-    // A board from before the levels (the old keys only): the same loudness. The old default 70 (-9.86 dB) is
-    // level 107 (-10 dB); 0 stays silent; 100 is 127.
+    // A board from before the levels (the old keys only): the volume starts at the default, level 43, whatever the
+    // old key holds (the user, 2026-12-01: the old default 70 is -10 dB, far too loud on headphones).
     loaded = FromFlash(Flash(-1, 70));
-    assert(loaded.values[Index(Id::Volume)] == 107 && loaded.found == volumeBit);
-    assert(FromFlash(Flash(-1, 0)).values[Index(Id::Volume)] == 0);
-    assert(FromFlash(Flash(-1, 100)).values[Index(Id::Volume)] == 127);
-    for (int v = 0; v <= 100; ++v) assert(FromFlash(Flash(-1, v)).values[Index(Id::Volume)] == VolumeLevelFromLegacy(v));
+    assert(loaded.values[Index(Id::Volume)] == 43 && loaded.found == volumeBit);
+    for (int v = 0; v <= 100; ++v) assert(FromFlash(Flash(-1, v)).values[Index(Id::Volume)] == 43);
     // The old limit, the same way, never under 31: an old 10 (-51 dB) is 31, and the volume under it.
     loaded = FromFlash(Flash(-1, 50, -1, 10));
     assert(loaded.values[Index(Id::VolumeLimit)] == 31 && loaded.values[Index(Id::Volume)] == 31 && loaded.found == (volumeBit | limitBit));

@@ -207,9 +207,11 @@ namespace CardenzaHAL::Settings::detail {
     // The settings the flash gives (nothing is written: the same flash gives the same values at every start).
     // A setting with a legacy key (the volumes):
     //   - its key in range, and the legacy key missing or as ToLegacy gives it: the key's level;
-    //   - the legacy key in range but not as ToLegacy gives the key's value (an older firmware changed it since),
-    //     or no key of its own (a board from before 2026-12-01): the legacy value's level (VolumeLevelFromLegacy),
-    //     the same loudness, in the setting's range;
+    //   - the legacy key in range but not as ToLegacy gives the key's value (an older firmware changed it since):
+    //     the legacy value's level (VolumeLevelFromLegacy), the same loudness, in the setting's range;
+    //   - no key of its own (a board from before 2026-12-01): the volume starts at the default, level 43, whatever
+    //     the old key holds (the user's decision: the old default 70 is -10 dB, far too loud on headphones); the
+    //     limit is the old limit's level;
     //   - neither: the default (level 43; the limit 127).
     // Then the volume is kept under the limit, as Set would.
     Loaded FromFlash(const FlashRead& read);

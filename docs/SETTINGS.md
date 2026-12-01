@@ -125,16 +125,19 @@ meaning takes a new key.
 
 **The volumes, new keys and old.** Until 2026-12-01 the volume was 0–100 on a curve, -60 (1 - v/100)^1.5 dB at the
 codec, in `volume`, and its limit 10–100 in `volume_max`. The levels have their own keys, and the old ones stay, so
-a board moves between firmware built on either HAL at the same loudness:
+a board moves between firmware built on either HAL at the same loudness (except once: a board's first start on this
+HAL puts its volume at the default, below):
 
 - Writing: the HAL writes a level to `vol_level` (`vol_limit`) and, beside it, the old value nearest it in dB to
   `volume` (`volume_max`, at least 10). An older firmware reads the old key and plays the same loudness (the old
   curve's quietest is -59 dB: levels 1–19, -78 to -60 dB, are its 1).
 - Reading at the start (nothing is written then):
   - `vol_level` in range and `volume` missing or what the HAL would write beside that level: the level.
-  - `volume` in range but not what goes with `vol_level` (an older firmware changed the volume since), or no
-    `vol_level` (a board from before 2026-12-01): the level nearest the old value in dB (the old default 70, -9.9 dB,
-    is level 107, -10 dB; 0 is 0). The limit the same way, never under 31.
+  - `volume` in range but not what goes with `vol_level` (an older firmware changed the volume since): the level
+    nearest the old value in dB (70, -9.9 dB, is level 107, -10 dB; 0 is 0). The limit the same way, never under 31.
+  - No `vol_level` (a board from before 2026-12-01): the volume starts at the default, level 43 (-42 dB), whatever
+    `volume` holds; the user's decision, since the old default 70 is -10 dB, 32 dB over comfortable on headphones.
+    The limit is the old limit's level, never under 31. Nothing is written until the volume is changed.
   - Neither: the default, level 43 (-42 dB); the limit 127.
   - Then the volume is kept under the limit.
   
