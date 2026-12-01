@@ -83,10 +83,8 @@ float CodecGain()
 {
     const Es8156& codec = Codec();
     if (!codec.Running()) return 0.0f;
-    const uint8_t volume = codec.registers[0x14];
-    if (volume == 0) return 0.0f;
-    // 0.5 dB a step, 0xBF is 0 dB.
-    return std::pow(10.0f, (static_cast<float>(volume) - 191.0f) * 0.5f / 20.0f);
+    // 0.5 dB a step, 0xBF is 0 dB: as the page plays it (audio_state.h PageGain).
+    return PageGain(codec.registers[0x14]);
 }
 
 bool CodecRunning() { return Codec().Running(); }

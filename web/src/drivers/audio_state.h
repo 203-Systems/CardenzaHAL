@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -12,8 +13,21 @@ constexpr uint32_t kRate = 44100;
 // once it runs, the performance clock before).
 double ClockFrames();
 
-// The codec (i2c_codec.cpp): linear gain of its volume register, 0 while muted or in standby.
+// The codec (i2c_codec.cpp): the page's gain for its volume register, 0 while muted or in standby.
 float CodecGain();
+// The page's gain for the codec's volume register (0.5 dB a step, 191 = 0xBF the DAC's full scale). The page's
+// speaker is the computer's, whose own volume is the rest: the board's default volume (level 43, register 107,
+// -42 dB, comfortable on headphones: system/settings_logic.h) plays at unity, a quieter register follows the codec
+// dB for dB, 0 is silent, and a louder one stays at unity (the DAC's last 42 dB, which on a computer would only
+// clip). Until 2026-12-01 the page played the register's absolute gain: the old default, -10 dB, at 0.32; the new
+// default would have been 0.008, all but silent.
+constexpr uint8_t kPageUnityRegister = 107;
+inline float PageGain(uint8_t volumeRegister)
+{
+    if (volumeRegister == 0) return 0.0f;
+    if (volumeRegister >= kPageUnityRegister) return 1.0f;
+    return std::pow(10.0f, (static_cast<float>(volumeRegister) - kPageUnityRegister) * 0.5f / 20.0f);
+}
 bool CodecRunning();
 
 // Mono frames the codec turns into sound, at an absolute clock position (i2s.cpp). Gaps are silence.
