@@ -1,5 +1,6 @@
 #include "audio.h"
 #include "codec/es8156.h"
+#include "internal/codec_volume.h"
 #include "internal/duck.h"
 #include "../board/pins.h"
 #include "../system/system.h"
@@ -27,9 +28,16 @@ int64_t nextCodecAttemptUs = 0;
 bool codecStandbyRequested = false;
 bool ownedTxStopPending = false;
 constexpr int64_t kCodecRetryUs = 1000 * 1000;
+// The output's level, one value whichever way it was set (SetVolume's percent, the board's volume setting through
+// detail::SetVolumeRegister, a test's register): the codec's volume register. Every path that writes the codec's
+// volume writes this one: a codec that starts or restarts (Init, a retry, after StandbyCodec), and Duck coming
+// back up after a flash write. outputVolume is the percent GetVolume gives (SetVolume's, or the nearest).
+std::atomic<uint8_t> outputRegister{0xBF};
 std::atomic<uint8_t> outputVolume{100};
+bool ducked = false;  // Duck(true) holds the codec down: a level set meanwhile is kept for Duck(false) (codecMutex)
 
 constexpr char kLogTag[] = "CardenzaAudio";
+constexpr uint8_t kUnityRegister = 0xBF;  // the codec's 0 dB, the DAC's full scale
 
 // Written by the TX DMA interrupt only (one writer, aligned 32-bit words: no atomic read-modify-write,
 // which would be a library call with PSRAM on), read by anyone.
@@ -159,8 +167,8 @@ bool EnsureCodecReady()
         }
     }
 
-    // Cache the requested level before startup restores its final volume.
-    if (!Codec::ES8156::SetVolume(outputVolume.load(std::memory_order_relaxed)) ||
+    // The codec starts at the output's level (or silent while a flash write holds it down).
+    if (!Codec::ES8156::SetVolumeRegister(ducked ? 0 : outputRegister.load(std::memory_order_relaxed)) ||
         !Codec::ES8156::Init())
     {
         ESP_LOGW(kLogTag, "ES8156 codec unavailable; a later preparation can retry");
@@ -243,6 +251,27 @@ bool RestoreOutputPins()
     return true;
 }
 
+namespace {
+
+// Sets the output's level (codecMutex held): kept, and written to the codec when it runs and no flash write holds
+// it down.
+bool ApplyRegisterLocked(uint8_t reg, uint8_t percent)
+{
+    outputRegister.store(reg, std::memory_order_relaxed);
+    outputVolume.store(percent, std::memory_order_relaxed);
+    if (!codecReady.load(std::memory_order_relaxed)) return false;
+    if (ducked) return true;  // Duck(false) brings it up to this one
+    const bool applied = Codec::ES8156::SetVolumeRegister(reg);
+    if (!applied)
+    {
+        codecReady.store(false, std::memory_order_release);
+        nextCodecAttemptUs = esp_timer_get_time() + kCodecRetryUs;
+    }
+    return applied;
+}
+
+}  // namespace
+
 bool SetVolume(uint8_t value)
 {
     if (value > 100)
@@ -251,15 +280,7 @@ bool SetVolume(uint8_t value)
     }
 
     std::lock_guard<std::mutex> lock(codecMutex);
-    outputVolume.store(value, std::memory_order_relaxed);
-    if (!codecReady.load(std::memory_order_relaxed)) return false;
-    const bool applied = Codec::ES8156::SetVolume(value);
-    if (!applied)
-    {
-        codecReady.store(false, std::memory_order_release);
-        nextCodecAttemptUs = esp_timer_get_time() + kCodecRetryUs;
-    }
-    return applied;
+    return ApplyRegisterLocked(Codec::ES8156::RegisterForPercent(value), value);
 }
 
 uint8_t GetVolume()
@@ -269,20 +290,36 @@ uint8_t GetVolume()
 
 namespace detail {
 
+bool SetVolumeRegister(uint8_t value)
+{
+    if (value > kUnityRegister) value = kUnityRegister;  // above 0 dB the codec's digital gain clips: never
+    const auto percent = static_cast<uint8_t>((value * 100U + kUnityRegister / 2) / kUnityRegister);
+    std::lock_guard<std::mutex> lock(codecMutex);
+    return ApplyRegisterLocked(value, percent);
+}
+
+uint8_t VolumeRegister()
+{
+    return outputRegister.load(std::memory_order_relaxed);
+}
+
 void Duck(bool down)
 {
-    // The codec's register is linear in dB (Codec::ES8156's percent too): 12 steps of the level, 2 ms apart,
-    // a slope of a few dB a step, about 25 ms end to end. The cached level stays (a codec that restarts
-    // meanwhile starts at it), and the last step writes it back exactly.
+    // The codec's register is linear in dB: 12 steps between silence and the output's level (outputRegister,
+    // whichever way it was set), 2 ms apart, about 25 ms end to end. While down, a level set meanwhile is kept
+    // (ApplyRegisterLocked) and a codec that restarts starts silent; coming back up ends exactly on the level set
+    // by then.
     constexpr int kSteps = 12;
     std::lock_guard<std::mutex> lock(codecMutex);
+    if (ducked == down) return;
+    ducked = down;
     if (!codecReady.load(std::memory_order_relaxed)) return;
-    const int level = outputVolume.load(std::memory_order_relaxed);
+    const int level = outputRegister.load(std::memory_order_relaxed);
     if (level == 0) return;
     for (int step = 1; step <= kSteps; ++step)
     {
         const int at = down ? level * (kSteps - step) / kSteps : level * step / kSteps;
-        if (!Codec::ES8156::SetVolume(static_cast<uint8_t>(at))) return;
+        if (!Codec::ES8156::SetVolumeRegister(static_cast<uint8_t>(at))) return;
         if (step < kSteps) vTaskDelay(pdMS_TO_TICKS(2));
     }
     if (down) vTaskDelay(pdMS_TO_TICKS(2));  // the last buffer at zero has left the DAC's ramp

@@ -7,9 +7,12 @@
 // the board's flash by the HAL, shown and changed in the system menu (HOME > Settings, system/menu.h) and over
 // USB (docs/usb-dev.md, `203cli board settings`).
 //
-//   Volume            the output volume, 0 to 100 by ear (0 silent): -60 (1 - v / 100)^1.5 dB at the codec,
-//                     about -59 dB at 1, -21 dB at 50, -10 dB at 70 (the default), 0 dB at 100
-//   VolumeLimit       the most Volume may be, 10 to 100 (default 100): every Set keeps Volume under it
+//   Volume            the output volume, a level 0 to 127 (since 2026-12-01; 0-100 before): each level one step of
+//                     the codec's volume register, from a table measured by ear (system/settings_logic.h,
+//                     docs/SETTINGS.md): 0 silent, 1 the quietest heard (-78 dB), 1 dB a level to 31 (-48 dB),
+//                     then 0.5 dB a level to 127 (0 dB, the DAC's full scale); 43 (-42 dB) is the default, the
+//                     comfortable level on headphones with music at full scale
+//   VolumeLimit       the most Volume may be, a level 31 to 127 (default 127): every Set keeps Volume under it
 //   ScreenBrightness  the backlight, 10 to 100 % (default 100): the 203 Launcher's own setting, the same
 //                     light in the Launcher, the menu and every firmware
 //   KeyBrightness     the key lights' master level, 0 to 15 (default 15; Keyboard::setLEDGlobalBrightness)

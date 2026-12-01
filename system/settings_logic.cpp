@@ -4,15 +4,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 
 namespace CardenzaHAL::Settings::detail {
 
-// The menu's steps: 2 for the volumes (50 presses end to end), the Launcher's 5 for the backlight, every
-// level of the key lights.
+// The menu's steps: every level of the volumes (0.5 or 1 dB; held, the menu takes bigger steps: system/menu/logic.h),
+// the Launcher's 5 for the backlight, every level of the key lights.
 const Info kInfo[kCount] = {
-    {"volume", 0, 100, 2, 70, ""},
-    {"volume_limit", 10, 100, 2, 100, ""},
+    {"volume", 0, kVolumeTopLevel, 1, kVolumeDefaultLevel, ""},
+    {"volume_limit", kVolumeFineLevel, kVolumeTopLevel, 1, kVolumeTopLevel, ""},
     {"screen_brightness", 10, 100, 5, 100, "%"},
     {"key_brightness", 0, 15, 1, 15, ""},
     {"language", 0, 5, 1, 0, ""},
@@ -24,9 +25,11 @@ const Info kInfo[kCount] = {
 // The screen's brightness and the language are the Launcher's own keys (its src/settings.cpp: bright with
 // lnvs::setInt, an i32; lang a u8), so the Launcher, the menu and every firmware show the same. A board
 // that kept hal_system/mic_gain (until 2026-11-23 the microphone's gain was a setting) keeps it unread.
+// The volumes' levels (0-127) are new keys since 2026-12-01: volume and volume_max kept 0-100 on the old curve,
+// and still do (kLegacyStored).
 const Stored kStored[kCount] = {
-    {kNamespace, "volume", kTypeU8},
-    {kNamespace, "volume_max", kTypeU8},
+    {kNamespace, "vol_level", kTypeU8},
+    {kNamespace, "vol_limit", kTypeU8},
     {kLauncherNamespace, "bright", kTypeI32},
     {kNamespace, "key_light", kTypeU8},
     {kLauncherNamespace, "lang", kTypeU8},
@@ -34,6 +37,25 @@ const Stored kStored[kCount] = {
     {kNamespace, "usb_seen", kTypeU8},
     {kNamespace, "shot_upload", kTypeU8},
 };
+
+const Stored kLegacyStored[kCount] = {
+    {kNamespace, "volume", kTypeU8},
+    {kNamespace, "volume_max", kTypeU8},
+    {nullptr, nullptr, 0},
+    {nullptr, nullptr, 0},
+    {nullptr, nullptr, 0},
+    {nullptr, nullptr, 0},
+    {nullptr, nullptr, 0},
+    {nullptr, nullptr, 0},
+};
+
+namespace {
+
+// The old settings' ranges (HALs from 2026-11-23 to 2026-12-01 read them so: out of range is their default).
+constexpr int kLegacyVolumeMax = 100;
+constexpr int kLegacyLimitMin = 10;
+
+}  // namespace
 
 Values Defaults()
 {
@@ -105,27 +127,75 @@ uint32_t ApplyReset(Values& values)
     return changed;
 }
 
-float VolumeDb(int volume)
+uint8_t VolumeRegister(int level)
 {
-    volume = std::clamp(volume, 0, 100);
-    if (volume == 0) return -INFINITY;
-    return -60.0f * std::pow(1.0f - static_cast<float>(volume) / 100.0f, 1.5f);
+    return kVolumeRegisters[std::clamp(level, 0, kVolumeTopLevel)];
 }
 
-uint8_t CodecRegister(int volume)
+int VolumeHalfDb(int level)
 {
-    if (volume <= 0) return 0;
-    const long reg = std::lround(191.0f + 2.0f * VolumeDb(volume));
-    return static_cast<uint8_t>(std::clamp(reg, 1L, 191L));
+    return static_cast<int>(VolumeRegister(level)) - kCodecUnityRegister;
 }
 
-uint8_t CodecPercent(int volume)
+float VolumeDb(int level)
 {
-    // The register's percent, as CardenzaSynth's curve had it until 2026-11-23: a level of d dB is the HAL's
-    // percent 100 + d * 200 / 191 (Audio::SetVolume maps percent to the register linearly).
-    if (volume <= 0) return 0;
-    const long percent = std::lround(100.0f + VolumeDb(volume) * 200.0f / 191.0f);
-    return static_cast<uint8_t>(std::clamp(percent, 1L, 100L));
+    return 0.5f * static_cast<float>(VolumeHalfDb(level));
+}
+
+void VolumeDbText(int level, char* out, std::size_t size)
+{
+    if (size == 0) return;
+    const int half = -VolumeHalfDb(level);
+    if (half == 0) std::snprintf(out, size, "0 dB");
+    else if (half % 2 == 0) std::snprintf(out, size, "-%d dB", half / 2);
+    else std::snprintf(out, size, "-%d.5 dB", half / 2);
+}
+
+float VolumeGain(int level)
+{
+    if (level <= 0) return 0.0f;
+    return std::pow(10.0f, VolumeDb(level) / 20.0f);
+}
+
+int VolumeLevelForDb(float db)
+{
+    int best = 1;
+    for (int level = 2; level <= kVolumeTopLevel; ++level)
+        if (std::fabs(VolumeDb(level) - db) < std::fabs(VolumeDb(best) - db)) best = level;  // the quieter on a tie
+    return best;
+}
+
+float LegacyVolumeDb(int percent)
+{
+    percent = std::clamp(percent, 0, kLegacyVolumeMax);
+    if (percent == 0) return -INFINITY;
+    return -60.0f * std::pow(1.0f - static_cast<float>(percent) / 100.0f, 1.5f);
+}
+
+int LegacyVolumeFromLevel(int level)
+{
+    if (level <= 0) return 0;
+    const float db = VolumeDb(level);
+    int best = 1;
+    for (int percent = 2; percent <= kLegacyVolumeMax; ++percent)
+        if (std::fabs(LegacyVolumeDb(percent) - db) < std::fabs(LegacyVolumeDb(best) - db)) best = percent;
+    return best;
+}
+
+int VolumeLevelFromLegacy(int percent)
+{
+    if (percent <= 0) return 0;
+    return VolumeLevelForDb(LegacyVolumeDb(percent));
+}
+
+int ToLegacy(Id id, int value)
+{
+    switch (id)
+    {
+        case Id::Volume: return LegacyVolumeFromLevel(value);
+        case Id::VolumeLimit: return std::max(kLegacyLimitMin, LegacyVolumeFromLevel(value));
+        default: return value;
+    }
 }
 
 int FromStored(Id id, int32_t stored)
@@ -141,6 +211,53 @@ int FromStored(Id id, int32_t stored)
         default:
             return stored >= info.min && stored <= info.max ? static_cast<int>(stored) : info.defaultValue;
     }
+}
+
+namespace {
+
+// A legacy key's value in its old range (as the HAL of 2026-11-23 read it).
+bool LegacyInRange(Id id, int32_t value)
+{
+    const int low = id == Id::VolumeLimit ? kLegacyLimitMin : 0;
+    return value >= low && value <= kLegacyVolumeMax;
+}
+
+bool InRange(Id id, int32_t value)
+{
+    const Info& info = kInfo[Index(id)];
+    return value >= info.min && value <= info.max;
+}
+
+}  // namespace
+
+Loaded FromFlash(const FlashRead& read)
+{
+    Loaded loaded;
+    loaded.values = Defaults();
+    for (int i = 0; i < kCount; ++i)
+    {
+        const Id id = IdAt(i);
+        const Raw& key = read.key[i];
+        const Raw& legacy = read.legacy[i];
+        const bool hasLegacy = kLegacyStored[i].key != nullptr;
+        if (key.found || (hasLegacy && legacy.found)) loaded.found |= 1u << i;
+        if (!hasLegacy)
+        {
+            if (key.found) loaded.values[i] = FromStored(id, key.value);
+            continue;
+        }
+        const bool own = key.found && InRange(id, key.value);
+        const bool old = legacy.found && LegacyInRange(id, legacy.value);
+        const Info& info = kInfo[i];
+        if (own && (!old || legacy.value == ToLegacy(id, key.value)))
+            loaded.values[i] = static_cast<int>(key.value);
+        else if (old)
+            // An older firmware's choice since (or a board from before the levels): the same loudness.
+            loaded.values[i] = std::clamp(VolumeLevelFromLegacy(static_cast<int>(legacy.value)), info.min, info.max);
+    }
+    // A volume above the limit (an older writer, or the limit's floor of 31): the limit wins, as Set has it.
+    loaded.values[Index(Id::Volume)] = std::min(loaded.values[Index(Id::Volume)], loaded.values[Index(Id::VolumeLimit)]);
+    return loaded;
 }
 
 void WritePlan::Loaded(const Values& values, uint32_t found)

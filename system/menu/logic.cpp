@@ -140,14 +140,16 @@ void ApplySettings(State& state, Key key, Outcome& outcome)
     }
 }
 
-void ApplyValue(State& state, Key key, Outcome& outcome)
+void ApplyValue(State& state, Key key, bool fast, Outcome& outcome)
 {
     const int now = state.values[Settings::detail::Index(state.editing)];
+    const bool volume = state.editing == Settings::Id::Volume || state.editing == Settings::Id::VolumeLimit;
+    const int step = Settings::detail::kInfo[Settings::detail::Index(state.editing)].step * (fast && volume ? kVolumeFastStep : 1);
     switch (key)
     {
         case Key::Up:
         case Key::Down:
-            SetValue(state, outcome, state.editing, now + Delta(key) * Settings::detail::kInfo[Settings::detail::Index(state.editing)].step);
+            SetValue(state, outcome, state.editing, now + Delta(key) * step);
             break;
         case Key::Select: Open(state, outcome, Page::Settings); break;
         case Key::Back:
@@ -219,14 +221,14 @@ void ApplyReset(State& state, Key key, Outcome& outcome)
 
 }  // namespace
 
-Outcome Apply(State& state, Key key)
+Outcome Apply(State& state, Key key, bool fast)
 {
     Outcome outcome;
     switch (state.page)
     {
         case Page::Main: ApplyMain(state, key, outcome); break;
         case Page::Settings: ApplySettings(state, key, outcome); break;
-        case Page::Value: ApplyValue(state, key, outcome); break;
+        case Page::Value: ApplyValue(state, key, fast, outcome); break;
         case Page::Language: ApplyLanguage(state, key, outcome); break;
         case Page::Reset: ApplyReset(state, key, outcome); break;
         case Page::Landing: ApplyLanding(state, key, outcome); break;
@@ -270,6 +272,11 @@ Key KeyRepeat::Update(Key held, uint32_t nowMs)
     if (!launcher::uiKeyRepeatDue(nowMs - since_, nowMs - last_)) return Key::None;
     last_ = nowMs;
     return held;
+}
+
+bool KeyRepeat::Fast(uint32_t nowMs) const
+{
+    return (held_ == Key::Up || held_ == Key::Down) && nowMs - since_ >= launcher::kKeyRepeatFastAfterMs;
 }
 
 int LanguageIndex(int launcherLang)

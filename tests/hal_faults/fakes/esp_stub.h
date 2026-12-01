@@ -44,6 +44,7 @@ inline bool dmaPending = false;
 inline const void* lastPixels = nullptr;
 inline int i2cCalls = 0;
 inline int i2cDevices = 0;  // devices on the I2C bus (ESP-IDF deletes a bus only with none)
+inline int volumePeak = -1;  // the loudest value written to the codec's volume register (0x14) since reset to -1
 inline std::array<std::uint8_t, 256> registers = [] {
   std::array<std::uint8_t, 256> r{};
   r[0xfd] = 0x81; r[0xfe] = 0x55; r[0xff] = 0x01; r[0x0c] = 0x60;
@@ -277,6 +278,7 @@ inline int i2c_master_transmit(void*, const void* data, std::size_t, int) {
   ++Fake::i2cCalls;
   if (Fake::Bad("i2c")) return ESP_FAIL;
   const auto* bytes = static_cast<const std::uint8_t*>(data);
+  if (bytes[0] == 0x14 && bytes[1] > Fake::volumePeak) Fake::volumePeak = bytes[1];
   Fake::registers[bytes[0]] = bytes[1]; return ESP_OK;
 }
 inline int i2c_master_transmit_receive(void*, const void* reg, std::size_t, void* value, std::size_t, int) {

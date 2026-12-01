@@ -47,10 +47,14 @@ void TestKeys()
     assert(repeat.Update(Key::Down, launcher::kKeyRepeatDelayMs) == Key::Down);
     assert(repeat.Update(Key::Down, launcher::kKeyRepeatDelayMs + launcher::kKeyRepeatMs - 1) == Key::None);
     assert(repeat.Update(Key::Down, launcher::kKeyRepeatDelayMs + launcher::kKeyRepeatMs) == Key::Down);
+    // Fast once held 1.5 s (the volumes then take bigger steps), and only for Up and Down.
+    assert(!repeat.Fast(launcher::kKeyRepeatFastAfterMs - 1) && repeat.Fast(launcher::kKeyRepeatFastAfterMs));
     assert(repeat.Update(Key::None, 2000) == Key::None);
+    assert(!repeat.Fast(9000));
     // Select and Back never repeat: a held ENTER chooses once.
     assert(repeat.Update(Key::Select, 3000) == Key::Select);
     assert(repeat.Update(Key::Select, 3000 + 5 * launcher::kKeyRepeatDelayMs) == Key::None);
+    assert(!repeat.Fast(3000 + 5 * launcher::kKeyRepeatDelayMs));
     assert(repeat.Update(Key::None, 9000) == Key::None);
     assert(repeat.Update(Key::Back, 9001) == Key::Back);
 }
@@ -108,16 +112,24 @@ void TestSettingsPages()
     state.main.selected = static_cast<int>(Item::Settings);
     Outcome o = Apply(state, Key::Select);
     assert(o.page && state.page == Page::Settings && state.settings.selected == 0);
-    // Volume: ; less, . more, by its step, live (the outcome says what to set), never past the limit.
+    // Volume (a level, 0-127): ; less, . more, a level a press, live (the outcome says what to set), never past
+    // the limit.
     state.values[Index(Id::Volume)] = 70;
     state.values[Index(Id::VolumeLimit)] = 80;
     o = Apply(state, Key::Select);
     assert(o.page && state.page == Page::Value && state.editing == Id::Volume && state.original == 70);
     o = Apply(state, Key::Down);
-    assert(o.set && o.id == Id::Volume && o.value == 72 && state.values[Index(Id::Volume)] == 72);
+    assert(o.set && o.id == Id::Volume && o.value == 71 && state.values[Index(Id::Volume)] == 71);
+    // Held past the fast repeat: kVolumeFastStep levels a repeat (128 levels in about 3 s).
+    o = Apply(state, Key::Down, true);
+    assert(o.set && o.value == 71 + kVolumeFastStep);
+    o = Apply(state, Key::Up, true);
+    assert(o.set && o.value == 71);
     for (int i = 0; i < 20; ++i) o = Apply(state, Key::Down);
     assert(state.values[Index(Id::Volume)] == 80);  // the limit
     o = Apply(state, Key::Down);
+    assert(!o.set && !o.changed);
+    o = Apply(state, Key::Down, true);
     assert(!o.set && !o.changed);
     // ESC puts back what it was.
     o = Apply(state, Key::Back);
@@ -125,23 +137,27 @@ void TestSettingsPages()
     // ENTER keeps it.
     o = Apply(state, Key::Select);
     o = Apply(state, Key::Up);
-    assert(o.set && o.value == 68);
+    assert(o.set && o.value == 69);
     o = Apply(state, Key::Select);
-    assert(!o.set && state.page == Page::Settings && state.values[Index(Id::Volume)] == 68);
-    // The limit lowers the volume with it.
+    assert(!o.set && state.page == Page::Settings && state.values[Index(Id::Volume)] == 69);
+    // The limit (a level, 31-127) lowers the volume with it, fast steps too.
     Apply(state, Key::Down);
     assert(state.settings.selected == static_cast<int>(Row::VolumeLimit));
     Apply(state, Key::Select);
-    for (int i = 0; i < 40; ++i) Apply(state, Key::Up);
-    assert(state.values[Index(Id::VolumeLimit)] == 10 && state.values[Index(Id::Volume)] == 10);
+    o = Apply(state, Key::Up, true);
+    assert(o.set && o.id == Id::VolumeLimit && o.value == 80 - kVolumeFastStep);
+    for (int i = 0; i < 60; ++i) Apply(state, Key::Up);
+    assert(state.values[Index(Id::VolumeLimit)] == 31 && state.values[Index(Id::Volume)] == 31);
     Apply(state, Key::Select);
-    // Screen brightness in the Launcher's steps of 5, from 10.
+    // Screen brightness in the Launcher's steps of 5, from 10; no fast steps (they are the volumes').
     Apply(state, Key::Down);
     Apply(state, Key::Select);
     assert(state.editing == Id::ScreenBrightness);
     state.values[Index(Id::ScreenBrightness)] = 100;
     o = Apply(state, Key::Up);
     assert(o.value == 95);
+    o = Apply(state, Key::Up, true);
+    assert(o.value == 90);
     Apply(state, Key::Back);
     // Language: the list opens on the current one; ENTER takes another.
     state.settings.selected = static_cast<int>(Row::Language);

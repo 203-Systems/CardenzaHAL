@@ -13,7 +13,8 @@ namespace {
 
 bool g_initialized = false;
 bool g_enabled = false;
-uint8_t g_volume = 100;
+uint8_t g_volume = 100;     // the percent GetVolume gives: SetVolume's, or the one nearest a register set
+uint8_t g_register = 0xBF;  // the volume register the codec is at, or starts at when it is not running
 
 struct RegisterValue {
     uint8_t reg;
@@ -237,12 +238,13 @@ esp_err_t WriteStartupSequence()
     return WriteSequence(kInitSequence, sizeof(kInitSequence) / sizeof(kInitSequence[0]));
 }
 
-uint8_t MapVolumeRegister(uint8_t volume)
-{
-    return static_cast<uint8_t>((static_cast<unsigned>(volume) * kUnityGainRegister + 50U) / 100U);
-}
-
 }  // namespace
+
+uint8_t RegisterForPercent(uint8_t percent)
+{
+    if (percent > 100) percent = 100;
+    return static_cast<uint8_t>((static_cast<unsigned>(percent) * kUnityGainRegister + 50U) / 100U);
+}
 
 bool Init()
 {
@@ -261,8 +263,7 @@ bool Init()
     }
 
     vTaskDelay(pdMS_TO_TICKS(kStartupSettleDelayUs / 1000));
-    if (!LogStartupStateConfirm() || WriteRegister(kVolumeRegister, MapVolumeRegister(g_volume)) != ESP_OK)
-        return false;
+    if (!LogStartupStateConfirm() || WriteRegister(kVolumeRegister, g_register) != ESP_OK) return false;
 
     g_initialized = true;
     g_enabled = true;
@@ -297,7 +298,7 @@ bool SetEnabled(bool enabled)
     g_enabled = enabled;
     if (g_enabled)
     {
-        return SetVolume(g_volume);
+        return SetVolumeRegister(g_register);
     }
     return true;
 }
@@ -313,15 +314,24 @@ bool SetVolume(uint8_t volume)
     {
         volume = 100;
     }
-
+    const bool written = SetVolumeRegister(RegisterForPercent(volume));
     g_volume = volume;
+    return written;
+}
 
-    if (!g_initialized || !g_enabled)
-    {
-        return true;
-    }
+bool SetVolumeRegister(uint8_t value)
+{
+    g_register = value;
+    g_volume = static_cast<uint8_t>((static_cast<unsigned>(value > kUnityGainRegister ? kUnityGainRegister : value) * 100U +
+                                     kUnityGainRegister / 2) /
+                                    kUnityGainRegister);
+    if (!g_initialized || !g_enabled) return true;
+    return WriteRegister(kVolumeRegister, value) == ESP_OK;
+}
 
-    return WriteRegister(kVolumeRegister, MapVolumeRegister(volume)) == ESP_OK;
+uint8_t VolumeRegister()
+{
+    return g_register;
 }
 
 uint8_t GetVolume()

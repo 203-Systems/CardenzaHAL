@@ -336,7 +336,7 @@ void PlayTone()
 
 `i2s_channel_write()` takes **bytes** and a timeout in **milliseconds**. Production audio should handle partial writes and continuously feed blocks from its audio task. The HAL leaves sample generation, mixing, PCM conversion, and scheduling to the application.
 
-`SetVolume(0..100)` caches the requested volume and applies it only if the codec is ready. It returns `false` when the codec is unavailable or the I2C write fails; it does not initialize the codec. `GetVolume()` returns the requested level. Use `IsCodecReady()` to check codec state.
+`SetVolume(0..100)` caches the requested volume and applies it only if the codec is ready. It returns `false` when the codec is unavailable or the I2C write fails; it does not initialize the codec. `GetVolume()` returns the requested level. Use `IsCodecReady()` to check codec state. The percent is linear in dB over the codec's range (`percent * 191 / 100` of its register, 0.5 dB a step): it is not the board's volume setting, which the user chooses (a level 0–127, [The board's settings](#the-boards-settings-the-same-in-every-firmware)) and which a firmware should leave to them; a `SetVolume` of your own takes the output over until that setting changes.
 
 ## Microphone and shared audio pins
 
@@ -409,7 +409,8 @@ A short press of HOME (the side key, GPIO0) opens the [system menu](system/menu.
 
 Settings is the Launcher's Display page in look: a row per setting with its value on the right. ENTER on a value
 opens it as the Launcher's Backlight page (the value large over a track; `;` and `,` less, `.` and `/` more, live:
-the volume is heard and the brightness seen at once; ENTER keeps it, ESC puts back what it was); Language is the
+the volume is heard and the brightness seen at once; ENTER keeps it, ESC puts back what it was; the volumes show their
+level, 0–127, with its dB small beside it, a level a press and 4 a repeat once held 1.5 s); Language is the
 Launcher's list of languages, each in its own script; Browser notice (the WebUSB landing page that Chromium browsers
 announce when the board is plugged in: first time only (the default: a new board shows it once, at its first connection), always or never; `webusb_landing` in
 [docs/SETTINGS.md](docs/SETTINGS.md)) is a list of its three choices in the same way, from the next time a computer
@@ -449,7 +450,8 @@ holds space back 200 ms where that suits. The whole story, the timing table, wha
 
 ## The board's settings (the same in every firmware)
 
-[`system/settings.h`](system/settings.h): the output volume (0–100 by ear, under a volume limit), the screen's
+[`system/settings.h`](system/settings.h): the output volume (a level 0–127 from a table measured by ear: 1 the
+quietest heard, -78 dB, 43 the default, -42 dB, 127 the DAC's full scale; under a volume limit), the screen's
 brightness (the 203 Launcher's own setting), the key lights' level and the language are the board's, kept in its flash by the HAL and changed in the system menu (HOME > Settings) or over USB (`203cli board
 settings`). `CardenzaHAL::Init` applies them before your first frame; do not set the volume, the backlight or the key
 lights' master level yourself at start (that takes them over from the user's setting). Read them with
@@ -895,6 +897,7 @@ cardenza_target_build_info(${COMPONENT_LIB} ${PROJECT_DIR} HEADER MyBuildInfo.h 
 - [`examples/hal_check`](examples/hal_check): the board through the HAL, key by key: every key's cell and LED, a tone per held key from an audio task, HOME. It builds for the board and for the browser alike.
 - [`examples/usb_network`](examples/usb_network): the board as a USB network adapter (`usb/network.h`): a page at <http://cardenza.local> with the board's information and the link, live; any key switches to the uplink mode (the computer's shared internet) and fetches a page through it, and back. The screen's colour is the state (grey: off, amber: waiting for the computer, green: device mode ready, blue: uplink ready, a white bar: the fetch worked). `idf.py -C examples/usb_network build`.
 - [`examples/usb_drive`](examples/usb_drive): the SD card as a USB drive (`usb/drive.h`): any key lends the card to the computer and takes it back, the screen's colour is the state (grey: the firmware's, amber: moving, green: the computer's, red: failed). `idf.py -C examples/usb_drive build`.
+- [`examples/volume-check`](examples/volume-check): the codec's volume register half a decibel at a time, with sawtooth music at -10 dBFS RMS, to mark on headphones the quietest level heard and the most comfortable one (the log's `VOLTEST` lines, `Apps/VolumeCheck/marks.txt` on the card); green every 6 dB from full scale (an exact 1/2^n). The board's volume table came from it ([docs/SETTINGS.md](docs/SETTINGS.md#the-volume-table)). `idf.py -C examples/volume-check build`; its pure parts test on the computer (`examples/volume-check/test`).
 - [`examples/mic-check`](examples/mic-check): the microphone's raw level (no gain) at several distances and loudnesses, a guided test on the screen; each take's numbers go to the log (`MICTEST` lines), RTC memory and the SD card (`Apps/MicCheck/`, with the WAVs). For choosing the default microphone gain. `idf.py -C examples/mic-check build`; its pure parts test on the computer (`examples/mic-check/test`).
 - [`.github/actions/community-publish`](.github/actions/community-publish/action.yml): the standard release of every firmware, a GitHub Action that publishes a version to the 203 community with `203cli` and trusted publishing (dev for a push to main, beta and stable for `vX.Y.Z-beta.N` and `vX.Y.Z` tags; [Releasing](#releasing)).
 - [`.github/actions/launcher-publish`](.github/actions/launcher-publish/action.yml): the old Launcher hub, only for the transition: 203 Systems' official firmware mirror their releases there while 203 Launchers 0.2.0, which read only the hub's catalog, are still in use. New firmware do not use it.

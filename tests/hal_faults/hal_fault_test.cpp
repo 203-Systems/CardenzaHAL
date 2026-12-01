@@ -1,6 +1,8 @@
 #include "esp_stub.h"
 #include "cardenzaHAL.h"
 #include "audio/codec/es8156.h"
+#include "audio/internal/codec_volume.h"
+#include "audio/internal/duck.h"
 #include "storage/internal/lend.h"
 
 #include <iostream>
@@ -183,6 +185,68 @@ void CodecRelease()
   Require(ES8156::Init() && ES8156::IsEnabled() && Fake::i2cDevices == 1, "Init did not bind the codec again after Release");
 }
 
+// One output level whichever way it is set (the board's volume setting and volume-check set the register, a firmware
+// sets a percent): the codec's start, its restart after the microphone had its pin, and the fade around a flash
+// write (Duck) all come back to exactly the register set last, never louder (the user, 2026-12-01: volume-check's
+// -42 dB jumped to the board's old -10 dB in headphones after a settings write ducked to the percent).
+void CodecRegister()
+{
+  using namespace CardenzaHAL::Audio;
+  // Set before the codec runs: kept, and the codec starts at it.
+  Require(!detail::SetVolumeRegister(107) && detail::VolumeRegister() == 107 && Fake::i2cCalls == 0,
+          "a register set before the codec ran was not kept, or woke the codec");
+  Fake::volumePeak = -1;
+  Require(Init() && IsCodecReady() && Fake::registers[0x14] == 107 && Fake::volumePeak <= 107,
+          "the codec did not start at the register set");
+  Require(GetVolume() == (107 * 100 + 95) / 191, "GetVolume is not the percent nearest the register");
+  // A flash write: down to silence and back to exactly that register, never above it.
+  Fake::volumePeak = -1;
+  detail::Duck(true);
+  Require(Fake::registers[0x14] == 0 && Fake::volumePeak <= 107, "Duck did not fade the output down from its register");
+  detail::Duck(false);
+  Require(Fake::registers[0x14] == 107 && Fake::volumePeak <= 107, "Duck came back to another level than the register set");
+  // A level set while ducked is kept for the way back up, not written into the silence.
+  detail::Duck(true);
+  Require(detail::SetVolumeRegister(95) && Fake::registers[0x14] == 0, "a level set during a flash write was heard");
+  Fake::volumePeak = -1;
+  detail::Duck(false);
+  Require(Fake::registers[0x14] == 95 && Fake::volumePeak <= 95, "Duck did not come back to the level set meanwhile");
+  // A firmware's percent replaces it, and Duck comes back to the percent's register.
+  Require(SetVolume(50) && Fake::registers[0x14] == Codec::ES8156::RegisterForPercent(50) && detail::VolumeRegister() == 96,
+          "a percent did not set the register");
+  detail::Duck(true);
+  detail::Duck(false);
+  Require(Fake::registers[0x14] == 96, "Duck lost a firmware's percent");
+  // And a register replaces the percent again.
+  Require(detail::SetVolumeRegister(35) && Fake::registers[0x14] == 35 && GetVolume() == 18, "a register did not replace the percent");
+  detail::Duck(true);
+  detail::Duck(false);
+  Require(Fake::registers[0x14] == 35, "Duck went back to an older percent");
+  // Above 0 dB is the codec's clipping digital gain: never.
+  Require(detail::SetVolumeRegister(250) && Fake::registers[0x14] == 191, "a register above 0 dB reached the codec");
+  Require(detail::SetVolumeRegister(35), "the codec did not take the register");
+  // The microphone takes the pin: standby, then the codec restarts at the register.
+  Require(i2s_channel_enable(GetTxChannel()) == ESP_OK, "TX enable failed");
+  Require(StandbyCodec() && Fake::registers[0x14] == 0, "standby did not mute the output");
+  Require(!detail::SetVolumeRegister(40) && Fake::registers[0x14] == 0, "a level set in standby woke the codec");
+  Require(i2s_channel_disable(GetTxChannel()) == ESP_OK && RestoreOutputPins(), "TX route restore failed");
+  Fake::volumePeak = -1;
+  Require(Init() && Fake::registers[0x14] == 40 && Fake::volumePeak <= 40, "the codec restarted at another level than the register set");
+  // A failed write: the codec restarts (after its back-off) at the register, not at an older level.
+  Fake::fail = "i2c";
+  Require(!detail::SetVolumeRegister(60) && !IsCodecReady(), "a failed register write counted as done");
+  Fake::fail.clear(); Fake::now += 1000001;
+  Fake::volumePeak = -1;
+  Require(Init() && Fake::registers[0x14] == 60 && Fake::volumePeak <= 60, "the codec's retry lost the register");
+  // A codec that restarts while a flash write holds the output down starts silent, then comes up.
+  detail::Duck(true);
+  Require(i2s_channel_enable(GetTxChannel()) == ESP_OK && StandbyCodec(), "standby failed");
+  Require(i2s_channel_disable(GetTxChannel()) == ESP_OK && RestoreOutputPins() && Init(), "restart failed");
+  Require(Fake::registers[0x14] == 0, "a codec restarted during a flash write was heard");
+  detail::Duck(false);
+  Require(Fake::registers[0x14] == 60, "the output did not come back after the flash write");
+}
+
 void InitStopFailure()
 {
   Fake::fail = "speaker_disable";
@@ -208,6 +272,7 @@ int main(int argc, char** argv)
       if (fault == "ownership") InitOwnership();
       else if (fault == "stop") InitStopFailure();
       else if (fault == "release") CodecRelease();
+      else if (fault == "register") CodecRegister();
       else Codec(fault == "state");
     }
     else if (module == "storage") Storage(fault == "unmount");
