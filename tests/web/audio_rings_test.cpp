@@ -10,6 +10,12 @@ namespace a = cardenza_web::audio;
 
 int main()
 {
+    // The page's gain for the codec's volume register: the board's default (register 107, -42 dB) at unity,
+    // quieter dB for dB, 0 silent, louder at unity.
+    assert(a::PageGain(0) == 0.0f && a::PageGain(107) == 1.0f && a::PageGain(191) == 1.0f && a::PageGain(150) == 1.0f);
+    assert(a::PageGain(95) > 0.499f && a::PageGain(95) < 0.502f);  // 6 dB under the default: half
+    for (int reg = 1; reg < 107; ++reg) assert(a::PageGain(static_cast<uint8_t>(reg)) < a::PageGain(static_cast<uint8_t>(reg + 1)));
+
     std::vector<float> frames(300);
     for (size_t index = 0; index < frames.size(); ++index) frames[index] = static_cast<float>(index);
     a::Speaker(1000, frames.data(), 100);
