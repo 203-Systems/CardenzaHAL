@@ -228,9 +228,10 @@ void drawDialog(const String& heading, const String& detail, const String& first
 // ---- A value: the Launcher's Backlight page on the Cardenza (src/settings.cpp setBrightnessMenu) ----------
 
 // `value` large, the track from `minText` to `maxText` filled to `fraction` (0 to 1), the knob there; `limit`
-// (0 to 1, 1: none) the part of the track past which the value cannot go, lighter.
+// (0 to 1, 1: none) the part of the track past which the value cannot go, lighter. `unit` (may be empty): small
+// and grey after the value, on its baseline (the volumes' level in dB; the Launcher's page has none).
 void valuePage(const String& hint, const String& value, const String& minText, const String& maxText, float fraction,
-               float limit)
+               float limit, const String& unit = String())
 {
     const int x = 24, y = 0;
     const int width = SCREEN_WIDTH - x;
@@ -243,6 +244,7 @@ void valuePage(const String& hint, const String& value, const String& minText, c
     // Cut to the page (the Launcher's draws it whole; Indonesian runs past the screen there).
     tft->text(uiFitText(hint, width - 24, 1), x + 12, y + 8, 1, 110);
     tft->text(value, x + 12, y + 24, 3, 0);
+    if (!unit.isEmpty()) tft->text(unit, x + 12 + textWidth(value, 3) + 8, y + 24 + 7 * 3 - 7, 1, 110);
     const int trackY = y + height - 32;
     tft->greyRect(trackX, trackY, trackWidth, 5, 220);
     if (limit < 1)
@@ -374,7 +376,10 @@ void PaintValue(const View& view, const char* const* texts)
     const float span = float(info.max - info.min);
     float limit = 1;
     if (id == Id::Volume) limit = float(view.state.values[Index(Id::VolumeLimit)] - info.min) / span;
-    valuePage(texts[kSelectSaves], now, low, high, float(value - info.min) / span, limit);
+    // The volumes: the level, and what it is at the codec in dB (system/settings_logic.h's table).
+    char db[12] = "";
+    if (id == Id::Volume || id == Id::VolumeLimit) Settings::detail::VolumeDbText(value, db, sizeof(db));
+    valuePage(texts[kSelectSaves], now, low, high, float(value - info.min) / span, limit, db);
 }
 
 void PaintAbout(const View& view, const char* const* texts)

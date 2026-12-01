@@ -1275,11 +1275,19 @@ void Move(Stream& stream, const uint8_t* args, std::size_t length)
 
 // ---- The board's settings (system/settings.h) -------------------------------------------------------------
 
-// One setting: its key, value, range, step, default and unit; the language with its choices.
+// One setting: its key, value, range, step, default and unit; the language with its choices; the volumes with what
+// their level is at the codec ("db": "-42 dB", system/settings_logic.h's table).
 void SettingJson(Writer& json, Settings::Id id)
 {
     const Settings::Info& info = Settings::Describe(id);
-    json.Object().Key("key").Str(info.key).Key("value").Int(Settings::Get(id));
+    const int value = Settings::Get(id);
+    json.Object().Key("key").Str(info.key).Key("value").Int(value);
+    if (id == Settings::Id::Volume || id == Settings::Id::VolumeLimit)
+    {
+        char db[12];
+        Settings::detail::VolumeDbText(value, db, sizeof(db));
+        json.Key("db").Str(db);
+    }
     json.Key("default").Int(info.defaultValue);
     if (id == Settings::Id::Language)
     {

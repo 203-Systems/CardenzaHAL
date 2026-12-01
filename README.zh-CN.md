@@ -323,7 +323,7 @@ void PlayTone()
 
 `i2s_channel_write()` 的长度单位是**字节**，超时单位是**毫秒**。实际音频任务应处理部分写入并连续供给音频块。采样生成、混音、PCM 转换和调度都由应用负责。
 
-`SetVolume(0..100)` 会缓存请求值，只有编解码器就绪时才写入硬件；未就绪或 I2C 写入失败时返回 `false`，不会自行初始化编解码器。`GetVolume()` 返回请求值，`IsCodecReady()` 返回编解码器状态。
+`SetVolume(0..100)` 会缓存请求值，只有编解码器就绪时才写入硬件；未就绪或 I2C 写入失败时返回 `false`，不会自行初始化编解码器。`GetVolume()` 返回请求值，`IsCodecReady()` 返回编解码器状态。这个百分比在编解码器的范围上按 dB 线性（寄存器的 `percent * 191 / 100`，每步 0.5 dB），不是板子的音量设置：板子的音量由用户选（0–127 档，见[板子的设置](#板子的设置所有固件通用)），固件应当留给用户；固件自己调 `SetVolume` 会接管输出，直到那个设置再被改动。
 
 ## 麦克风与音频共用引脚
 
@@ -394,7 +394,7 @@ void ReadSettings()
 | 本机信息 | 固件和它的版本、Launcher 的版本、HAL 的提交、MAC、Flash、PSRAM、SD 卡 |
 | 下载模式 | 进入 ROM 下载模式，用 USB 刷机（esptool） |
 
-设置页的样子是 Launcher 的“显示”页：每个设置一行，值在右边。在一个值上按 ENTER，打开 Launcher“背光”页那样的一页（大字的值，下面一条刻度；`;`、`,` 减小，`.`、`/` 增大，实时生效：音量马上听得到，亮度马上看得到；ENTER 保留，ESC 恢复原来的值）；语言是 Launcher 的语言列表，每种语言用它自己的文字写；网页提示（插上电脑时 Chromium 内核的浏览器弹出的 WebUSB 落地页提示：仅第一次、总是、从不；默认“仅第一次”，新板子只在第一次接电脑时提示一次；即 [docs/SETTINGS.md](docs/SETTINGS.md) 的 `webusb_landing`）也是同样的三项列表，从电脑下一次找到板子起生效；恢复默认先用 Launcher 的确认框问一句（默认选中“取消”），语言不变。改过的设置在菜单关闭时写进 Flash，只写一次。
+设置页的样子是 Launcher 的“显示”页：每个设置一行，值在右边。在一个值上按 ENTER，打开 Launcher“背光”页那样的一页（大字的值，下面一条刻度；`;`、`,` 减小，`.`、`/` 增大，实时生效：音量马上听得到，亮度马上看得到；ENTER 保留，ESC 恢复原来的值；音量和音量上限显示 0–127 的档位，旁边小字是它的 dB，按一下一档，按住 1.5 秒后一次四档）；语言是 Launcher 的语言列表，每种语言用它自己的文字写；网页提示（插上电脑时 Chromium 内核的浏览器弹出的 WebUSB 落地页提示：仅第一次、总是、从不；默认“仅第一次”，新板子只在第一次接电脑时提示一次；即 [docs/SETTINGS.md](docs/SETTINGS.md) 的 `webusb_landing`）也是同样的三项列表，从电脑下一次找到板子起生效；恢复默认先用 Launcher 的确认框问一句（默认选中“取消”），语言不变。改过的设置在菜单关闭时写进 Flash，只写一次。
 
 不用菜单时：开机或复位时按住 fn（键盘左边一列的第三个键，键号 29）进入 Launcher；不是 HOME：复位时按住 HOME 会进入 ROM 下载模式。
 
@@ -426,7 +426,7 @@ HOME 和空格（右下角的键）一起按，先按哪个都行，或者一个
 
 ## 板子的设置（所有固件通用）
 
-[`system/settings.h`](system/settings.h)：输出音量（0–100，按听感，不超过音量上限）、屏幕亮度（就是 203 Launcher 自己的设置）、按键灯亮度和语言属于这块板子，由 HAL 存在板子的 Flash 里，在系统菜单（HOME > 设置）或通过 USB（`203cli board settings`）修改。`CardenzaHAL::Init` 在固件的第一帧之前就把它们用上；固件启动时不要自己设音量、背光或按键灯总亮度（那样会盖过用户的设置）。用 `Settings::Get` 读，用 `Settings::Set` 做自己的快捷键（马上生效，一秒后写入），麦克风增益不在其中：它是固件自己的，录音时交给 `Mic::ApplyGain`。Flash 只由 HAL 写，从不每改一次写一次，写的时候先把喇叭淡出、按键灯暂时熄灭：[docs/SETTINGS.md](docs/SETTINGS.md)。
+[`system/settings.h`](system/settings.h)：输出音量（0–127 档，按实测听感定的表：1 档是听得到的最小音量 -78 dB，默认 43 档 -42 dB，127 档是 DAC 满幅 0 dB；不超过音量上限）、屏幕亮度（就是 203 Launcher 自己的设置）、按键灯亮度和语言属于这块板子，由 HAL 存在板子的 Flash 里，在系统菜单（HOME > 设置）或通过 USB（`203cli board settings`）修改。`CardenzaHAL::Init` 在固件的第一帧之前就把它们用上；固件启动时不要自己设音量、背光或按键灯总亮度（那样会盖过用户的设置）。用 `Settings::Get` 读，用 `Settings::Set` 做自己的快捷键（马上生效，一秒后写入），麦克风增益不在其中：它是固件自己的，录音时交给 `Mic::ApplyGain`。Flash 只由 HAL 写，从不每改一次写一次，写的时候先把喇叭淡出、按键灯暂时熄灭：[docs/SETTINGS.md](docs/SETTINGS.md)。
 
 ## USB 设备用法
 
@@ -822,6 +822,7 @@ cardenza_target_build_info(${COMPONENT_LIB} ${PROJECT_DIR} HEADER MyBuildInfo.h 
 - [`examples/hal_check`](examples/hal_check)：通过 HAL 逐个检查板子：每个键的格子和按键灯、音频任务为每个按住的键发一个音、HOME。同一份源码既能编译到板子上，也能编译成网页版。
 - [`examples/usb_network`](examples/usb_network)：板子当 USB 网卡（`usb/network.h`）：<http://cardenza.local> 上有一个实时显示板子信息和链路状态的网页；按任意键切到上行模式（用电脑共享的网络）并通过它取一个网页，再按切回。屏幕颜色就是状态（灰：关，琥珀：等电脑，绿：设备模式就绪，蓝：上行就绪，白条：取网页成功）。`idf.py -C examples/usb_network build`。
 - [`examples/usb_drive`](examples/usb_drive)：SD 卡当 U 盘（`usb/drive.h`）：按任意键把卡借给电脑、再按收回，屏幕颜色就是状态（灰：固件在用，琥珀：交接中，绿：电脑在用，红：失败）。`idf.py -C examples/usb_drive build`。
+- [`examples/volume-check`](examples/volume-check)：放着锯齿波音乐（-10 dBFS RMS），每次半个 dB 地调编解码器的音量寄存器，在耳机上标出听得到的最小音量和最舒服的音量（日志的 `VOLTEST` 行，卡上 `Apps/VolumeCheck/marks.txt`）；从满幅起每 6 dB 一个绿点（正好 1/2^n）。板子的音量表就是用它测出来的（[docs/SETTINGS.md](docs/SETTINGS.md#the-volume-table)）。`idf.py -C examples/volume-check build`；纯计算部分在电脑上测（`examples/volume-check/test`）。
 - [`examples/mic-check`](examples/mic-check)：麦克风的原始电平（不加增益），在几个距离、几种音量下测，屏幕上一步步引导；每段的数值写进日志（`MICTEST` 行）、RTC 内存和 SD 卡（`Apps/MicCheck/`，带 WAV）。用来定麦克风的默认增益。`idf.py -C examples/mic-check build`；纯计算部分在电脑上测（`examples/mic-check/test`）。
 - [`.github/actions/community-publish`](.github/actions/community-publish/action.yml)：每个固件的标准发布，用 `203cli` 和受信任发布把版本发到 203 社区的 GitHub Action（推送到 main 是 dev，`vX.Y.Z-beta.N` 和 `vX.Y.Z` 标签是 beta 和 stable；见[发布](#发布)）。
 - [`.github/actions/launcher-publish`](.github/actions/launcher-publish/action.yml)：旧的 Launcher hub，只用于过渡期：还有人在用只读 hub 目录的 203 Launcher 0.2.0，所以 203 Systems 的官方固件把正式版同时镜像到那里。新固件不要用它。

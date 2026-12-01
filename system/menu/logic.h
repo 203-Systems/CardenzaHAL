@@ -45,7 +45,9 @@ namespace CardenzaHAL::SystemMenu::detail {
     //   Settings  a row per setting with its value on the right (the Launcher's Display page), and Reset
     //   Value     one setting being changed: its value large over a track (the Launcher's Backlight page);
     //             ; , less, . / more (as the Launcher's: up and previous less), live; ENTER keeps, ESC puts
-    //             back what it was
+    //             back what it was. The volumes show their level (0-127) and, small beside it, what it is in dB;
+    //             a press is one level (0.5 or 1 dB), and held past the fast repeat a key moves kVolumeFastStep
+    //             levels at a time
     //   Language  the Launcher's languages, each in its own script (its Language card); ENTER takes one
     //   Landing   the browser notice (Settings::Id::WebUsbLanding): first time only, always, never; a list like
     //             the languages', ENTER takes one (from the next time a computer finds the board)
@@ -90,7 +92,11 @@ namespace CardenzaHAL::SystemMenu::detail {
     // Up and Down stop at the ends (no wrap, as the Launcher's lists); the view scrolls to keep the
     // selection in sight. A list of `count` rows.
     bool Move(ListState& list, int delta, int count);
-    Outcome Apply(State& state, Key key);
+    // `fast`: an Up or Down held past the fast repeat (KeyRepeat::Fast): the volumes' value page then moves
+    // kVolumeFastStep levels a repeat, so 128 levels are crossed in about 3 s (a press and the first 1.5 s of
+    // repeats stay one level each, to stop exactly where wanted).
+    inline constexpr int kVolumeFastStep = 4;
+    Outcome Apply(State& state, Key key, bool fast = false);
 
     // A key held down, as the menu sees it: the first press at once, then repeats for Up and Down only (a
     // held Select or Back must not run on into what comes after it), when the Launcher's lists repeat
@@ -99,6 +105,8 @@ namespace CardenzaHAL::SystemMenu::detail {
       public:
         // `held` is the key down now (None: none). Returns the key to act on at this moment, or None.
         Key Update(Key held, uint32_t nowMs);
+        // Up or Down held long enough to repeat fast (the Launcher's 1.5 s).
+        bool Fast(uint32_t nowMs) const;
 
       private:
         Key held_ = Key::None;

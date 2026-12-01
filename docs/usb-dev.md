@@ -283,8 +283,8 @@ the whole dump with ESP-IDF's `esp-coredump info_corefile -c <dump> <elf>`.
 ### SETTINGS
 
 ```json
-{"settings": [{"key": "volume", "value": 64, "default": 70, "min": 0, "max": 90, "step": 2, "unit": "", "stored": true},
-              {"key": "volume_limit", "value": 90, "default": 100, "min": 10, "max": 100, "step": 2, "unit": "", "stored": true},
+{"settings": [{"key": "volume", "value": 43, "db": "-42 dB", "default": 43, "min": 0, "max": 115, "step": 1, "unit": "", "stored": true},
+              {"key": "volume_limit", "value": 115, "db": "-6 dB", "default": 127, "min": 31, "max": 127, "step": 1, "unit": "", "stored": true},
               {"key": "screen_brightness", "value": 80, "default": 100, "min": 10, "max": 100, "step": 5, "unit": "%", "stored": true},
               {"key": "key_brightness", "value": 15, "default": 15, "min": 0, "max": 15, "step": 1, "unit": "", "stored": false},
               {"key": "language", "value": 1, "default": 0, "choices": [{"value": 0, "name": "en"}, {"value": 1, "name": "zh-Hans"},
@@ -292,7 +292,9 @@ the whole dump with ESP-IDF's `esp-coredump info_corefile -c <dump> <elf>`.
  "saved": true}
 ```
 
-The board's settings ([SETTINGS.md](SETTINGS.md)) in this order. `max` of `volume` is the volume limit now.
+The board's settings ([SETTINGS.md](SETTINGS.md)) in this order. `max` of `volume` is the volume limit now. The
+volume and its limit are levels, 0–127 and 31–127 (since 2026-12-01; 0–100 before, the same keys): `db` says what the
+level is at the codec ([SETTINGS.md, the volume table](SETTINGS.md#the-volume-table)); a HAL from before has no `db`.
 `step` is the system menu's step; any whole value in the range is taken. `stored`: the value came from the flash or
 was set since the start (otherwise it is the default). `saved`: nothing waits to be written to the flash (a change is
 written a second after the last one). The language's `value` is the 203 Launcher's code (its NVS `launcher/lang`).

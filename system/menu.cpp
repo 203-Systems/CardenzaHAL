@@ -458,7 +458,7 @@ void RunMenu()
             scene.view.state.values = values;
             external = true;
         }
-        const detail::Outcome outcome = detail::Apply(scene.view.state, act);
+        const detail::Outcome outcome = detail::Apply(scene.view.state, act, act != detail::Key::None && repeat.Fast(now));
         if (outcome.set) (void)Settings::Set(outcome.id, outcome.value);
         if (outcome.reset) Settings::Reset();
         if (outcome.set || outcome.reset || external)

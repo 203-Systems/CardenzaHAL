@@ -30,6 +30,7 @@
 #include <nvs_flash.h>
 
 #include "audio/audio.h"
+#include "audio/internal/codec_volume.h"
 #include "audio/internal/duck.h"
 #include "display/internal/system_brightness.h"
 #include "keyboard/internal/flash_guard.h"
@@ -75,22 +76,32 @@ uint32_t NowMs()
 
 // ---- Reading ---------------------------------------------------------------------------------------------
 
-struct Read {
-    Values values = detail::Defaults();
-    uint32_t found = 0;
-};
-
-Read ReadFlash()
+// One key of `page`'s namespace `index`, as `type` (detail::kTypeU8 or kTypeI32).
+detail::Raw FindKey(const uint8_t* page, uint8_t index, const char* key, uint8_t type)
 {
-    Read read;
+    detail::Raw raw;
+    if (type == detail::kTypeU8)
+    {
+        uint8_t u8 = 0;
+        raw.found = SystemMenu::detail::NvsFindU8(page, index, key, u8);
+        raw.value = u8;
+    }
+    else
+        raw.found = SystemMenu::detail::NvsFindI32(page, index, key, raw.value);
+    return raw;
+}
+
+detail::Loaded ReadFlash()
+{
+    detail::FlashRead read;
     const esp_partition_t* nvs = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, kNvsLabel);
-    if (nvs == nullptr) return read;
+    if (nvs == nullptr) return detail::FromFlash(read);
     const void* mapped = nullptr;
     esp_partition_mmap_handle_t handle = 0;
     if (esp_partition_mmap(nvs, 0, nvs->size, ESP_PARTITION_MMAP_DATA, &mapped, &handle) != ESP_OK)
     {
         ESP_LOGW(kTag, "settings: the NVS partition cannot be read: defaults");
-        return read;
+        return detail::FromFlash(read);
     }
     const auto* bytes = static_cast<const uint8_t*>(mapped);
     const std::size_t pages = nvs->size / SystemMenu::detail::kNvsPageBytes;
@@ -101,34 +112,23 @@ Read ReadFlash()
         if (ours == 0) ours = SystemMenu::detail::NvsNamespaceIndex(page, detail::kNamespace);
         if (launcher == 0) launcher = SystemMenu::detail::NvsNamespaceIndex(page, detail::kLauncherNamespace);
     }
+    const auto find = [&](const detail::Stored& stored) {
+        detail::Raw raw;
+        if (stored.key == nullptr) return raw;
+        const uint8_t index = std::strcmp(stored.nameSpace, detail::kNamespace) == 0 ? ours : launcher;
+        if (index == 0) return raw;
+        for (std::size_t p = 0; p < pages && !raw.found; ++p)
+            raw = FindKey(bytes + p * SystemMenu::detail::kNvsPageBytes, index, stored.key, stored.type);
+        return raw;
+    };
     for (int i = 0; i < kCount; ++i)
     {
-        const detail::Stored& stored = detail::kStored[i];
-        const uint8_t index = std::strcmp(stored.nameSpace, detail::kNamespace) == 0 ? ours : launcher;
-        if (index == 0) continue;
-        for (std::size_t p = 0; p < pages; ++p)
-        {
-            const uint8_t* page = bytes + p * SystemMenu::detail::kNvsPageBytes;
-            int32_t value = 0;
-            bool found = false;
-            if (stored.type == detail::kTypeU8)
-            {
-                uint8_t u8 = 0;
-                found = SystemMenu::detail::NvsFindU8(page, index, stored.key, u8);
-                value = u8;
-            }
-            else
-                found = SystemMenu::detail::NvsFindI32(page, index, stored.key, value);
-            if (!found) continue;
-            read.values[i] = detail::FromStored(detail::IdAt(i), value);
-            read.found |= 1u << i;
-            break;
-        }
+        read.key[i] = find(detail::kStored[i]);
+        read.legacy[i] = find(detail::kLegacyStored[i]);
     }
     esp_partition_munmap(handle);
-    // A volume above a limit read from elsewhere (an older writer): the limit wins, as Set would have it.
-    read.values[Index(Id::Volume)] = std::min(read.values[Index(Id::Volume)], read.values[Index(Id::VolumeLimit)]);
-    return read;
+    // The volumes' levels, or an older firmware's 0-100 converted at the same loudness; the volume under the limit.
+    return detail::FromFlash(read);
 }
 
 // ---- Applying --------------------------------------------------------------------------------------------
@@ -137,7 +137,8 @@ void ApplyOne(Id id, int value)
 {
     switch (id)
     {
-        case Id::Volume: (void)Audio::SetVolume(detail::CodecPercent(value)); break;
+        // The level's register itself (system/settings_logic.h kVolumeRegisters), not a percent.
+        case Id::Volume: (void)Audio::detail::SetVolumeRegister(detail::VolumeRegister(value)); break;
         case Id::VolumeLimit: break;  // through Volume
         case Id::ScreenBrightness: Display::detail::SetSystemBrightness(value); break;
         case Id::KeyBrightness: Keyboard::setLEDGlobalBrightness(static_cast<uint8_t>(value)); break;
@@ -182,13 +183,18 @@ uint32_t WriteNamespace(const char* nameSpace, uint32_t dirty, const Values& val
         ESP_LOGE(kTag, "settings: %s cannot be written (%s)", nameSpace, esp_err_to_name(err));
         return 0;
     }
+    const auto set = [&](const detail::Stored& stored, int value) {
+        return stored.type == detail::kTypeU8 ? nvs_set_u8(handle, stored.key, static_cast<uint8_t>(value))
+                                              : nvs_set_i32(handle, stored.key, value);
+    };
     bool ok = true;
     for (int i = 0; i < kCount && ok; ++i)
     {
         if (!((mine >> i) & 1)) continue;
-        const detail::Stored& stored = detail::kStored[i];
-        err = stored.type == detail::kTypeU8 ? nvs_set_u8(handle, stored.key, static_cast<uint8_t>(values[i]))
-                                             : nvs_set_i32(handle, stored.key, values[i]);
+        err = set(detail::kStored[i], values[i]);
+        // The volumes: also the key an older HAL reads (0-100 on its curve), at the same loudness.
+        if (err == ESP_OK && detail::kLegacyStored[i].key != nullptr)
+            err = set(detail::kLegacyStored[i], detail::ToLegacy(detail::IdAt(i), values[i]));
         ok = err == ESP_OK;
     }
     if (ok) ok = (err = nvs_commit(handle)) == ESP_OK;
@@ -399,18 +405,21 @@ void Load()
         if (g_loaded) return;
         g_loaded = true;
     }
-    const Read read = ReadFlash();
+    const Loaded read = ReadFlash();
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         g_values = read.values;
         g_plan.Loaded(read.values, read.found);
     }
-    // Audio::SetVolume before Audio::Init only caches the level: the codec starts at it.
-    (void)Audio::SetVolume(CodecPercent(read.values[Index(Id::Volume)]));
+    // Before Audio::Init this only keeps the register: the codec starts at it.
+    (void)Audio::detail::SetVolumeRegister(VolumeRegister(read.values[Index(Id::Volume)]));
     Display::detail::SetSystemBrightness(read.values[Index(Id::ScreenBrightness)]);
     (void)esp_register_shutdown_handler(OnShutdown);
-    ESP_LOGI(kTag, "settings: volume %d (limit %d), screen %d%%, key lights %d, language %d", read.values[0],
-             read.values[1], read.values[2], read.values[3], read.values[4]);
+    char db[12];
+    VolumeDbText(read.values[Index(Id::Volume)], db, sizeof(db));
+    ESP_LOGI(kTag, "settings: volume %d (%s, limit %d), screen %d%%, key lights %d, language %d", read.values[Index(Id::Volume)], db,
+             read.values[Index(Id::VolumeLimit)], read.values[Index(Id::ScreenBrightness)], read.values[Index(Id::KeyBrightness)],
+             read.values[Index(Id::Language)]);
 }
 
 void ApplyAfterInit()
@@ -420,7 +429,7 @@ void ApplyAfterInit()
         std::lock_guard<std::mutex> lock(g_mutex);
         values = g_values;
     }
-    (void)Audio::SetVolume(CodecPercent(values[Index(Id::Volume)]));
+    (void)Audio::detail::SetVolumeRegister(VolumeRegister(values[Index(Id::Volume)]));
     Display::detail::SetSystemBrightness(values[Index(Id::ScreenBrightness)]);
     Keyboard::setLEDGlobalBrightness(static_cast<uint8_t>(values[Index(Id::KeyBrightness)]));
 }

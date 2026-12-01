@@ -7,6 +7,7 @@
 #include <mutex>
 
 #include "audio/audio.h"
+#include "audio/internal/codec_volume.h"
 #include "display/internal/system_brightness.h"
 #include "keyboard/keyboard.h"
 #include "system/internal/settings_hooks.h"
@@ -28,7 +29,7 @@ void ApplyOne(Id id, int value)
 {
     switch (id)
     {
-        case Id::Volume: (void)Audio::SetVolume(detail::CodecPercent(value)); break;
+        case Id::Volume: (void)Audio::detail::SetVolumeRegister(detail::VolumeRegister(value)); break;
         case Id::ScreenBrightness: Display::detail::SetSystemBrightness(value); break;
         case Id::KeyBrightness: Keyboard::setLEDGlobalBrightness(static_cast<uint8_t>(value)); break;
         default: break;
@@ -119,7 +120,7 @@ namespace detail {
 
 void Load()
 {
-    (void)Audio::SetVolume(CodecPercent(Settings::Get(Id::Volume)));
+    (void)Audio::detail::SetVolumeRegister(VolumeRegister(Settings::Get(Id::Volume)));
     Display::detail::SetSystemBrightness(Settings::Get(Id::ScreenBrightness));
 }
 
