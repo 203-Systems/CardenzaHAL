@@ -251,9 +251,12 @@ Loaded FromFlash(const FlashRead& read)
         const Info& info = kInfo[i];
         if (own && (!old || legacy.value == ToLegacy(id, key.value)))
             loaded.values[i] = static_cast<int>(key.value);
-        else if (old)
-            // An older firmware's choice since (or a board from before the levels): the same loudness.
+        else if (old && (key.found || id != Id::Volume))
+            // An older firmware's choice since this HAL wrote the level (or the old limit): the same loudness.
             loaded.values[i] = std::clamp(VolumeLevelFromLegacy(static_cast<int>(legacy.value)), info.min, info.max);
+        // The volume of a board from before the levels (the old key only) is not carried over: it starts at the
+        // default, level 43 (the user, 2026-12-01: the old default 70 is -10 dB, 32 dB over comfortable on headphones).
+        // Nothing is written; the first change writes the level, and from then on it is the board's own.
     }
     // A volume above the limit (an older writer, or the limit's floor of 31): the limit wins, as Set has it.
     loaded.values[Index(Id::Volume)] = std::min(loaded.values[Index(Id::Volume)], loaded.values[Index(Id::VolumeLimit)]);
