@@ -17,6 +17,9 @@
 # - screenshot_test: screenshots' decisions (screenshot/logic.h: HOME + space in every order, the menu on release,
 #   space for the firmware, names, the upload queue, answers, the effect) and the effect's card (screenshot/card.h);
 #   screenshot_png_check.py: the PNG encoder (screenshot/png.h) against Python's zlib.
+# - sample_test: the sample library (sample/sample_reader.h): every format and conversion against known samples
+#   (tests/sample_fixtures, made by its make_fixtures.py), pools and floors, streams, the transcoder, damaged files;
+#   with ASan and UBSan where the compiler has them; once more with the decoders turned off.
 # - hal_faults: the HAL's driver sources against fake ESP-IDF drivers (fakes/esp_stub.h) that fail on
 #   purpose, so every error path is taken and leaves the hardware in a known state.
 cmake_minimum_required(VERSION 3.20)
@@ -169,6 +172,32 @@ add_test(NAME CardenzaMicGainTests COMMAND CardenzaMicGainTests)
 add_executable(CardenzaAppDirTests app_dir_test.cpp ${hal_root}/storage/app_dir_logic.cpp ${cardenza_test_guard})
 target_include_directories(CardenzaAppDirTests PRIVATE ${hal_root})
 add_test(NAME CardenzaAppDirTests COMMAND CardenzaAppDirTests)
+
+# sample/: the sample library's pure part (no ESP-IDF; sample/sample.cpp is the board's layer). The vendored decoders
+# (dr_flac, dr_mp3, stb_vorbis) build as they are, without our warnings.
+set(cardenza_sample_sources
+  ${hal_root}/sample/internal/core.cpp ${hal_root}/sample/internal/memory.cpp ${hal_root}/sample/internal/convert.cpp
+  ${hal_root}/sample/internal/detect.cpp ${hal_root}/sample/internal/comments.cpp ${hal_root}/sample/internal/riff.cpp
+  ${hal_root}/sample/internal/flac.cpp ${hal_root}/sample/internal/mp3.cpp ${hal_root}/sample/internal/vorbis.cpp
+  ${hal_root}/sample/internal/third_party_flac.c ${hal_root}/sample/internal/third_party_mp3.c
+  ${hal_root}/sample/internal/third_party_vorbis.c)
+if(NOT MSVC)
+  list(APPEND cardenza_sample_sources ${hal_root}/sample/file_source.cpp)
+endif()
+set_source_files_properties(${hal_root}/sample/internal/third_party_flac.c ${hal_root}/sample/internal/third_party_mp3.c
+                            ${hal_root}/sample/internal/third_party_vorbis.c PROPERTIES COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/w,-w>")
+option(CARDENZA_SAMPLE_SANITIZE "Build the sample library's tests with AddressSanitizer and UBSan (GCC, Clang)" ON)
+foreach(variant CardenzaSampleTests CardenzaSampleNoDecoderTests)
+  add_executable(${variant} sample_test.cpp ${cardenza_sample_sources} ${cardenza_test_guard})
+  target_include_directories(${variant} PRIVATE ${hal_root})
+  if(CARDENZA_SAMPLE_SANITIZE AND NOT WIN32 AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(${variant} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
+    target_link_options(${variant} PRIVATE -fsanitize=address,undefined)
+  endif()
+  add_test(NAME ${variant} COMMAND ${variant} ${CMAKE_CURRENT_SOURCE_DIR}/sample_fixtures)
+endforeach()
+target_compile_definitions(CardenzaSampleNoDecoderTests PRIVATE CARDENZA_SAMPLE_TEST_NO_DECODERS CONFIG_CARDENZA_HAL_SAMPLE_FLAC=0
+  CONFIG_CARDENZA_HAL_SAMPLE_MP3=0 CONFIG_CARDENZA_HAL_SAMPLE_VORBIS=0)
 
 add_subdirectory(hal_faults)
 

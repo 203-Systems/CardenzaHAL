@@ -32,6 +32,7 @@ Reading the Launcher's Wi-Fi networks and community account needs no write acces
 - **Never read through an unbuffered `FILE`**: newlib then reads a byte at a time (a 2 KB block took 33 ms and held a core). Use `read()` on the file's descriptor, or give the `FILE` a buffer.
 - FAT refuses to rename or delete an open file, and ignores case (`Song` and `SONG` are one file).
 - A card read takes about 2 ms whatever its size: read in blocks of several KB, from a task below the UI, and never from the audio task.
+- **Audio samples** (WAV, AIFF, FLAC, MP3, Ogg Vorbis): [`sample/sample.h`](../sample/sample.h), [SAMPLES.md](SAMPLES.md). It reads the card the way these notes say, into the RAM you choose. Its FLAC and Vorbis decoders take up to 8 KB of the calling task's stack: give that task 12 KB.
 
 ## Screen and ticks
 

@@ -32,6 +32,7 @@
 - **不要通过没有缓冲的 `FILE` 读**：newlib 会一个字节一个字节地读（一个 2 KB 的块花了 33 ms，还占住一个核）。对文件描述符用 `read()`，或者给 `FILE` 设缓冲。
 - FAT 不让改名或删除打开着的文件，而且不分大小写（`Song` 和 `SONG` 是同一个文件）。
 - 读一次卡约 2 ms，不管读多少：按几 KB 的块读，放在比界面低的任务里读，绝不在音频任务里读。
+- **音频采样**（WAV、AIFF、FLAC、MP3、Ogg Vorbis）：[`sample/sample.h`](../sample/sample.h)，[SAMPLES.zh-CN.md](SAMPLES.zh-CN.md)。它按这里说的方式读卡，读进你指定的内存。它的 FLAC 和 Vorbis 解码器要用调用者任务最多 8 KB 栈：给这个任务 12 KB。
 
 ## 屏幕与时钟节拍
 

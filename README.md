@@ -386,6 +386,26 @@ void ReadSettings()
 
 `GetCapacity()` reports total card capacity in **bytes**, not free space. `IsMounted()` is cached state, not a card-detect signal. After an I/O failure, close affected files before `CheckAfterIoError()`: a healthy card stays mounted (for example, if full); an unresponsive card is marked unavailable and retired on the next `Init()`. Coordinate retries with all file users; automatic hot-plug management is not provided.
 
+## Audio samples (WAV, AIFF, FLAC, MP3, Ogg Vorbis)
+
+Public API: [`sample/sample.h`](sample/sample.h) (files by path, the board's RAMs) over [`sample/sample_reader.h`](sample/sample_reader.h) (the library, pure C++). The guide: [docs/SAMPLES.md](docs/SAMPLES.md).
+
+`Sample::Load` reads a sample file, all of it or a part, into the RAM you choose (PSRAM, internal RAM, an allocator of yours or your buffer) as int16, float or its own samples, mono, stereo, every channel or one; `Sample::Probe` says what a file holds (format, channels, rate, length, loop, root note, markers) without loading it; `Sample::Stream` reads frames anywhere in a file too long for RAM; `Sample::Transcode` writes any file as a PCM16 WAV on the card. Formats: WAV (PCM 8 to 32-bit, float, A-law, mu-law, IMA and MS ADPCM, extensible), RIFX, RF64 / BW64, Wave64, AIFF and AIFF-C (with Apple IMA4), FLAC and Ogg FLAC, MP3 (layers I to III), Ogg Vorbis; loops and root notes from `smpl`, `inst`, AIFF's `INST` and the `LOOPSTART` comments.
+
+```cpp
+#include "sample/sample.h"
+
+namespace Sample = CardenzaHAL::Sample;
+
+Sample::Sample kick;                                    // gives its memory back when destroyed
+Sample::LoadOptions options;
+options.conversion = {Sample::Type::Int16, Sample::Channels::Mono};
+Sample::Error error = Sample::Load("Samples/kick.flac", kick, options);  // /sdcard/Apps/<AppName>/Samples/kick.flac, into PSRAM
+if (error != Sample::Error::None) printf("kick: %s\n", Sample::ErrorText(error));
+```
+
+It keeps the board's rules for you: the card is read through a small internal DMA-capable block and copied from there (its DMA cannot reach PSRAM); every large block is checked against the free room and a floor first (256 KB of PSRAM, 24 KB of internal RAM by default), and a failure is an error code, never an abort. Call it from a task of yours below the audio, never from the audio thread, with about 9 KB of stack to spare for FLAC and Vorbis (a task that has less gets `Error::StackTooSmall`). FLAC, MP3 and Vorbis are dr_flac, dr_mp3 and stb_vorbis, unmodified; each can be left out in menuconfig (CardenzaHAL > Samples: 61, 29 and 38 KB of flash at -O2), and nothing of the library is linked into a firmware that does not call it.
+
 ## HOME button, I2C, and IR
 
 - [`System::GetHomeButton()`](system/system.h) returns `true` while the active-low **HOME button on GPIO0** (the side key) is held. It is separate from the matrix keyboard and its Fn key. A **short press of it opens the system menu** when it is let go, and **HOME + space takes a screenshot** (below): with the menu on, HOME is the system's and reads as released.
@@ -896,6 +916,7 @@ cardenza_target_build_info(${COMPONENT_LIB} ${PROJECT_DIR} HEADER MyBuildInfo.h 
 - [`examples/launcher_net`](examples/launcher_net): reads the Launcher's settings, joins its Wi-Fi, makes one HTTPS request and takes everything down, logging time and RAM at each step; its `sdkconfig.defaults` is the reference set of options for a firmware using Net. `idf.py -C examples/launcher_net build`.
 - [`examples/community_presence`](examples/community_presence): `CardenzaHAL::Init()` with the presence service, a handover hook, the service's state in the log. `idf.py -C examples/community_presence build`.
 - [`examples/hal_check`](examples/hal_check): the board through the HAL, key by key: every key's cell and LED, a tone per held key from an audio task, HOME. It builds for the board and for the browser alike.
+- [`examples/sample_check`](examples/sample_check): the sample library (docs/SAMPLES.md) on every file in `/sdcard/Apps/sample_check/Samples`: probed, loaded into PSRAM, streamed from its middle and its start, one transcoded, each step timed with the RAM it left; and a WAV made in memory, for a board without a card. It builds for the board and for the browser (CI boots it with the library's test files on the card). `idf.py -C examples/sample_check build`.
 - [`examples/usb_network`](examples/usb_network): the board as a USB network adapter (`usb/network.h`): a page at <http://cardenza.local> with the board's information and the link, live; any key switches to the uplink mode (the computer's shared internet) and fetches a page through it, and back. The screen's colour is the state (grey: off, amber: waiting for the computer, green: device mode ready, blue: uplink ready, a white bar: the fetch worked). `idf.py -C examples/usb_network build`.
 - [`examples/usb_drive`](examples/usb_drive): the SD card as a USB drive (`usb/drive.h`): any key lends the card to the computer and takes it back, the screen's colour is the state (grey: the firmware's, amber: moving, green: the computer's, red: failed). `idf.py -C examples/usb_drive build`.
 - [`examples/volume-check`](examples/volume-check): the codec's volume register half a decibel at a time, with sawtooth music at -10 dBFS RMS, to mark on headphones the quietest level heard and the most comfortable one (the log's `VOLTEST` lines, `Apps/VolumeCheck/marks.txt` on the card); green every 6 dB from full scale (an exact 1/2^n). The board's volume table came from it ([docs/SETTINGS.md](docs/SETTINGS.md#the-volume-table)). `idf.py -C examples/volume-check build`; its pure parts test on the computer (`examples/volume-check/test`).
@@ -949,7 +970,7 @@ The HAL's own tests of the web target: `tests/web` (the kernel and the models, o
 
 ## Host tests
 
-[`tests/`](tests) checks the HAL on a computer, without a board or ESP-IDF: the pure calculations (key debounce and the key-count guard, LED frames, the backlight curve, and Net's: the Launcher's saved-network format against vectors made by the Launcher's own code, request checks, the order networks are tried in; the presence service's decisions and the Launcher's restart ticket; a firmware's folder name and moving its old folder on a fake card that loses power before each step), the driver sources against fake ESP-IDF drivers that fail on purpose, so every error path runs, and the web target's kernel and models (`tests/web`). CI runs them on every push and pull request.
+[`tests/`](tests) checks the HAL on a computer, without a board or ESP-IDF: the pure calculations (key debounce and the key-count guard, LED frames, the backlight curve, and Net's: the Launcher's saved-network format against vectors made by the Launcher's own code, request checks, the order networks are tried in; the presence service's decisions and the Launcher's restart ticket; a firmware's folder name and moving its old folder on a fake card that loses power before each step), the driver sources against fake ESP-IDF drivers that fail on purpose, so every error path runs, the sample library (every format and codec against reference PCM, every conversion, damaged files, each allocation refused in turn: `tests/sample_test.cpp` with the files `tests/sample_fixtures/make_fixtures.py` makes), and the web target's kernel and models (`tests/web`). CI runs them on every push and pull request.
 
 ```sh
 cmake -S tests -B build-tests
@@ -981,5 +1002,6 @@ Upload and registration tools with setup instructions are included in [tools/upl
 - **[M5Stack Cardputer](https://docs.m5stack.com/en/core/Cardputer)**: a wonderful project, and the inspiration and the reason we set out to make the Cardenza. Thank you, M5Stack. The Cardenza and this HAL are not compatible with M5Stack devices.
 - **[ESP-IDF](https://github.com/espressif/esp-idf)** (Espressif) and **[TinyUSB](https://github.com/hathach/tinyusb)**: the framework every module here is built on, and the USB stack behind `usb/usb.h`.
 - **[Emscripten](https://emscripten.org)**: the web target runs the same firmware source in a browser.
+- **[dr_flac and dr_mp3](https://github.com/mackron/dr_libs)** (David Reid, public domain / MIT-0) with **[minimp3](https://github.com/lieff/minimp3)** (Lion, CC0), and **[stb_vorbis](https://github.com/nothings/stb)** (Sean Barrett, public domain / MIT): the sample library's FLAC, MP3 and Ogg Vorbis decoders, unmodified in [sample/third_party](sample/third_party); licenses in [licenses/dr_libs-LICENSE.txt](licenses/dr_libs-LICENSE.txt) and [licenses/stb_vorbis-LICENSE.txt](licenses/stb_vorbis-LICENSE.txt).
 - **[203 Launcher](https://github.com/203-Systems/203-launcher)** (MIT, from [bmorcelli/Launcher](https://github.com/bmorcelli/Launcher)): the system menu runs its drawing, text and motion code; license in [licenses/203-launcher-LICENSE.txt](licenses/203-launcher-LICENSE.txt).
 - **HarmonyOS Sans** (Huawei Device Co., Ltd.): the system menu's Chinese, Japanese and Vietnamese text is drawn with bitmaps made from it (via the 203 Launcher); license in [licenses/HarmonyOS-Sans-LICENSE.txt](licenses/HarmonyOS-Sans-LICENSE.txt).

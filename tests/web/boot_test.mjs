@@ -4,6 +4,10 @@
 // in Chrome.
 //
 //   node tests/web/boot_test.mjs <site dir> [--seconds 2] [--expect "<log text>"]... [--no-card]
+//                                [--put <host folder>=<folder on the card>]...
+//
+// --put copies the files of a folder on the computer (not its sub-folders) onto the simulated card before app_main
+// runs, e.g. --put tests/sample_fixtures=/sdcard/Apps/sample_check/Samples.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,13 +18,15 @@ const site = args[0];
 let seconds = 2;
 const expected = [];
 let card = 1;
+const puts = [];
 for (let index = 1; index < args.length; index++) {
   if (args[index] === '--seconds') seconds = Number(args[++index]);
   else if (args[index] === '--expect') expected.push(args[++index]);
   else if (args[index] === '--no-card') card = 0;
+  else if (args[index] === '--put') puts.push(args[++index]);
 }
 if (!site) {
-  console.error('usage: boot_test.mjs <site dir> [--seconds N] [--expect "<log text>"]... [--no-card]');
+  console.error('usage: boot_test.mjs <site dir> [--seconds N] [--expect "<log text>"]... [--no-card] [--put <host folder>=<folder on the card>]...');
   process.exit(2);
 }
 
@@ -38,6 +44,15 @@ const module = await factory({
   printErr(text) { lines.push(text); },
   onAbort(reason) { aborted = String(reason); },
 });
+
+for (const put of puts) {
+  const [from, to] = put.split('=');
+  module.FS.mkdirTree(to);
+  for (const name of fs.readdirSync(from)) {
+    const file = path.join(from, name);
+    if (fs.statSync(file).isFile()) module.FS.writeFile(`${to}/${name}`, fs.readFileSync(file));
+  }
+}
 
 const start = performance.now();
 await new Promise((resolve) => {

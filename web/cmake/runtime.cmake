@@ -51,6 +51,20 @@ function(cardenza_web_hal_sources out_var)
         ${CARDENZA_WEB_HAL_DIR}/storage/storage.cpp
         ${CARDENZA_WEB_HAL_DIR}/system/settings_logic.cpp
         ${CARDENZA_WEB_HAL_DIR}/system/system.cpp
+        ${CARDENZA_WEB_HAL_DIR}/sample/file_source.cpp
+        ${CARDENZA_WEB_HAL_DIR}/sample/sample.cpp
+        ${CARDENZA_WEB_HAL_DIR}/sample/internal/comments.cpp
+        ${CARDENZA_WEB_HAL_DIR}/sample/internal/convert.cpp
+        ${CARDENZA_WEB_HAL_DIR}/sample/internal/core.cpp
+        ${CARDENZA_WEB_HAL_DIR}/sample/internal/detect.cpp
+        ${CARDENZA_WEB_HAL_DIR}/sample/internal/flac.cpp
+        ${CARDENZA_WEB_HAL_DIR}/sample/internal/memory.cpp
+        ${CARDENZA_WEB_HAL_DIR}/sample/internal/mp3.cpp
+        ${CARDENZA_WEB_HAL_DIR}/sample/internal/riff.cpp
+        ${CARDENZA_WEB_HAL_DIR}/sample/internal/third_party_flac.c
+        ${CARDENZA_WEB_HAL_DIR}/sample/internal/third_party_mp3.c
+        ${CARDENZA_WEB_HAL_DIR}/sample/internal/third_party_vorbis.c
+        ${CARDENZA_WEB_HAL_DIR}/sample/internal/vorbis.cpp
         ${CARDENZA_WEB_DIR}/hal/camera.cpp
         ${CARDENZA_WEB_DIR}/hal/network.cpp
         ${CARDENZA_WEB_DIR}/hal/keyboard.cpp
@@ -66,6 +80,8 @@ endfunction()
 function(cardenza_web_add_hal target runtime)
     cardenza_web_hal_sources(hal_sources)
     add_library(${target} STATIC ${hal_sources})
+    set_source_files_properties(${CARDENZA_WEB_HAL_DIR}/sample/internal/third_party_flac.c ${CARDENZA_WEB_HAL_DIR}/sample/internal/third_party_mp3.c
+                                ${CARDENZA_WEB_HAL_DIR}/sample/internal/third_party_vorbis.c PROPERTIES COMPILE_OPTIONS -w)
     target_include_directories(${target} PUBLIC ${CARDENZA_WEB_HAL_DIR})
     target_compile_definitions(${target} PRIVATE CARDENZA_WEB_HAL_SOURCE=1)
     target_compile_features(${target} PUBLIC cxx_std_17)
