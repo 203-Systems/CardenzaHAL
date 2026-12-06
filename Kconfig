@@ -54,6 +54,55 @@ menu "CardenzaHAL"
             encoder (PSRAM when there is some) for the moment it is written, on a task of priority 1 with a
             6 KB stack, deleted 10 s after the last shot.
 
+    menu "Samples"
+        # The sample library (sample/sample.h, docs/SAMPLES.md). WAV, RIFX, RF64 / BW64, Wave64, AIFF and AIFF-C with
+        # PCM, float, A-law, mu-law and the ADPCMs are always there (about 28 KB of flash); the decoders below can be
+        # left out. Nothing of the library is linked into a firmware that does not call it. Sizes measured with
+        # ESP-IDF 5.3.5 for the ESP32-S3 at -O2 (Optimization Level: Performance) and -Og (Debug, the default).
+
+        config CARDENZA_HAL_SAMPLE_FLAC
+            bool "FLAC and Ogg FLAC (dr_flac)"
+            default y
+            help
+                Lossless FLAC, native or in Ogg, 4 to 32 bits, up to 8 channels, with LOOPSTART / LOOPLENGTH /
+                LOOPEND comments as the loop. Exact seeks (its seek table, else a search of the frames). dr_flac
+                by David Reid (public domain / MIT-0), unmodified.
+
+                Costs, only in a firmware that loads samples: 61 KB of flash at -O2 (77 KB at -Og), 80 bytes of
+                static RAM. While a file is open, its decoder in the work pool (PSRAM when there is some): about
+                25 KB; Ogg FLAC about 90 KB, 155 KB for the moment it opens. Opening a file takes 8 KB of the
+                calling task's stack.
+
+        config CARDENZA_HAL_SAMPLE_MP3
+            bool "MP3 (dr_mp3, minimp3)"
+            default y
+            help
+                MPEG-1, 2 and 2.5 audio, layers I, II and III, mono or stereo, gapless with LAME's tag (the
+                encoder's delay and padding left out). A file without a Xing / Info header is read through once
+                when it opens, to count its frames (headers only, nothing decoded). Seeks decode from the start,
+                or from a table of seek points a stream makes when it opens (StreamOptions::mp3SeekPoints).
+                dr_mp3 by David Reid (public domain / MIT-0) with minimp3 by Lion (CC0), unmodified.
+
+                Costs, only in a firmware that loads samples: 29 KB of flash at -O2 (27 KB at -Og). While a file
+                is open, its decoder in the work pool: about 53 KB (16 KB of it the file read ahead), and 24 bytes
+                a seek point.
+
+        config CARDENZA_HAL_SAMPLE_VORBIS
+            bool "Ogg Vorbis (stb_vorbis)"
+            default y
+            help
+                Ogg Vorbis, up to 32 channels, with LOOPSTART / LOOPLENGTH / LOOPEND comments as the loop. Exact
+                seeks (a search of the pages). stb_vorbis by Sean Barrett (public domain / MIT), unmodified.
+                Opus is not decoded.
+
+                Costs, only in a firmware that loads samples: 38 KB of flash at -O2 (35 KB at -Og), with what it
+                takes of the C library; 1 KB of internal RAM (stb_vorbis's CRC table). While a file is open, its
+                setup and decoding state in the work pool: 110 to 170 KB for the stereo files measured (quality 4
+                to 9), up to half as much again for the moment it opens. Opening a file takes 7.5 KB of the
+                calling task's stack, decoding 6 KB.
+
+    endmenu
+
     menu "USB"
 
         config CARDENZA_HAL_USB_AUTOSTART

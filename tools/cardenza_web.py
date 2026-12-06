@@ -116,6 +116,10 @@ IDF_DEFAULTS = {
     "CONFIG_CARDENZA_HAL_CRASH_LOOP_LAUNCHER": "y",
     "CONFIG_CARDENZA_HAL_CRASH_LOOP_CRASHES": "3",
     "CONFIG_CARDENZA_HAL_CRASH_LOOP_SECONDS": "15",
+    # The sample library's decoders (sample/sample.h): all of them, as on the board by default.
+    "CONFIG_CARDENZA_HAL_SAMPLE_FLAC": "y",
+    "CONFIG_CARDENZA_HAL_SAMPLE_MP3": "y",
+    "CONFIG_CARDENZA_HAL_SAMPLE_VORBIS": "y",
 }
 
 # Kconfig choices: one member is y, the others are not set; some give a value of their own.

@@ -425,10 +425,16 @@ UBaseType_t uxTaskGetTaskNumber(TaskHandle_t xTask)
 
 void vTaskSetTaskNumber(TaskHandle_t, const UBaseType_t) {}
 
+// Where the stack the task asked for would end: its context's stack is larger (kernel.cpp: wasm code wants room
+// past it) and the asked part is its top, so the room left below the stack pointer reads as on the board (a library
+// that checks it before going deep, sample/sample.cpp, refuses where the board would).
 uint8_t* pxTaskGetStackStart(TaskHandle_t xTask)
 {
     k::Task* task = OrCurrent(xTask);
-    return k::ValidTask(task) ? static_cast<uint8_t*>(task->context.stack) : nullptr;
+    if (!k::ValidTask(task) || task->context.stack == nullptr) return nullptr;
+    auto* stack = static_cast<uint8_t*>(task->context.stack);
+    const std::size_t extra = task->context.stackBytes > task->stackBytes ? task->context.stackBytes - task->stackBytes : 0;
+    return stack + extra;
 }
 
 // ---- notifications ----------------------------------------------------------------------------

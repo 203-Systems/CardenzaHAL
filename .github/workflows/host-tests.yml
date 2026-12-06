@@ -37,8 +37,13 @@ jobs:
           python3 tools/cardenza_web.py build examples/hal_check --out web-sites/hal_check
           python3 tools/cardenza_web.py build examples/psram_heap --out web-sites/psram_heap
           python3 tools/cardenza_web.py build examples/template --out web-sites/template
+          python3 tools/cardenza_web.py build examples/sample_check --out web-sites/sample_check
       - name: Boot them
         run: |
           node tests/web/boot_test.mjs web-sites/hal_check --expect "hal_check: ready" --expect "ES8156 setup success"
           node tests/web/boot_test.mjs web-sites/psram_heap --expect "512 KB nothrow: yes (PSRAM)"
           node tests/web/boot_test.mjs web-sites/template --expect "my_firmware 0.1.0 ready"
+          # Every fixture of the sample library's tests on the card: probed, loaded, streamed, one transcoded.
+          node tests/web/boot_test.mjs web-sites/sample_check --seconds 10 --put tests/sample_fixtures=/sdcard/Apps/sample_check/Samples \
+            --expect "sample_check: memory WAV ok" --expect "flac16.flac: FLAC" --expect "mp3-lame.mp3: MP3" \
+            --expect "vorbis.ogg: Ogg Vorbis" --expect "transcode to Converted/aiff16.wav: ok" --expect "sample_check: done"

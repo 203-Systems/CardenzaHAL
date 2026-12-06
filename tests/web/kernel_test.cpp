@@ -4,6 +4,7 @@
 
 #include <cassert>
 #include <cstdio>
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -328,6 +329,25 @@ void TestMessages()
     vMessageBufferDelete(g_messages);
 }
 
+// ---- the stack a task asked for: pxTaskGetStackStart is where it would end on the board --------------------------
+
+std::size_t g_stackLeft = 0;
+
+void StackReader(void*)
+{
+    const auto start = reinterpret_cast<uintptr_t>(pxTaskGetStackStart(nullptr));
+    const auto here = reinterpret_cast<uintptr_t>(__builtin_frame_address(0));
+    g_stackLeft = here > start ? here - start : 0;
+    vTaskDelete(nullptr);
+}
+
+void TestStackStart()
+{
+    xTaskCreate(StackReader, "stack", 6000, nullptr, 5, nullptr);
+    sim::RunUntil(sim::g_now + 1000);
+    EXPECT(g_stackLeft > 4000 && g_stackLeft <= 6000);
+}
+
 }  // namespace
 
 int main()
@@ -341,6 +361,7 @@ int main()
     TestTimers();
     TestCores();
     TestMessages();
+    TestStackStart();
     if (g_failures == 0) std::printf("kernel tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

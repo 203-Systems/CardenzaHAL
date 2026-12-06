@@ -44,6 +44,21 @@ if(COMMAND idf_component_register)
             system/settings.cpp
             system/settings_logic.cpp
             system/system.cpp
+            # Samples (sample/sample.h): the reader, its containers and codecs, the vendored decoders.
+            sample/file_source.cpp
+            sample/sample.cpp
+            sample/internal/comments.cpp
+            sample/internal/convert.cpp
+            sample/internal/core.cpp
+            sample/internal/detect.cpp
+            sample/internal/flac.cpp
+            sample/internal/memory.cpp
+            sample/internal/mp3.cpp
+            sample/internal/riff.cpp
+            sample/internal/third_party_flac.c
+            sample/internal/third_party_mp3.c
+            sample/internal/third_party_vorbis.c
+            sample/internal/vorbis.cpp
             usb/camera.cpp
             usb/dev.cpp
             usb/drive.cpp
@@ -92,6 +107,10 @@ if(COMMAND idf_component_register)
         set_source_files_properties(usb/dev.cpp system/menu.cpp PROPERTIES COMPILE_DEFINITIONS "${cardenza_hal_dev_definitions}")
     endif()
     target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)
+    # dr_flac, dr_mp3 and stb_vorbis build as their authors keep them (sample/third_party), without our warnings;
+    # stb_vorbis without the optimisation that makes ESP-IDF 5.3's GCC fail at -O2 (third_party_vorbis.c).
+    set_source_files_properties(sample/internal/third_party_flac.c sample/internal/third_party_mp3.c PROPERTIES COMPILE_OPTIONS "-w")
+    set_source_files_properties(sample/internal/third_party_vorbis.c PROPERTIES COMPILE_OPTIONS "-w;-fno-expensive-optimizations")
     # Two TinyUSB calls are wrapped for the audio feedback endpoint (usb/usb.cpp): its TX FIFO size and the
     # format of its value on full speed.
     target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=usbd_edpt_iso_alloc" "-Wl,--wrap=usbd_edpt_xfer")
@@ -133,6 +152,20 @@ set(cardenza_hal_sources
     ${CMAKE_CURRENT_LIST_DIR}/system/settings.cpp
     ${CMAKE_CURRENT_LIST_DIR}/system/settings_logic.cpp
     ${CMAKE_CURRENT_LIST_DIR}/system/system.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sample/file_source.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sample/sample.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/comments.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/convert.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/core.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/detect.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/flac.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/memory.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/mp3.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/riff.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/third_party_flac.c
+    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/third_party_mp3.c
+    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/third_party_vorbis.c
+    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/vorbis.cpp
     ${CMAKE_CURRENT_LIST_DIR}/usb/camera.cpp
     ${CMAKE_CURRENT_LIST_DIR}/usb/drive.cpp
     ${CMAKE_CURRENT_LIST_DIR}/usb/hid.cpp
@@ -172,3 +205,5 @@ target_include_directories(CardenzaHAL PUBLIC
 )
 
 target_compile_features(CardenzaHAL PUBLIC cxx_std_17)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/sample/internal/third_party_flac.c ${CMAKE_CURRENT_LIST_DIR}/sample/internal/third_party_mp3.c
+                            ${CMAKE_CURRENT_LIST_DIR}/sample/internal/third_party_vorbis.c PROPERTIES COMPILE_OPTIONS "-w")

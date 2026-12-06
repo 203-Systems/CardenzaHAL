@@ -373,6 +373,26 @@ void ReadSettings()
 
 `GetCapacity()` 返回以**字节**为单位的总容量，不是剩余空间。`IsMounted()` 是缓存状态，不是硬件插卡检测。I/O 出错后，先关闭受影响文件，再调用 `CheckAfterIoError()`：卡仍正常响应时保持挂载（例如只是写满），失去响应时标记为不可用，并在下一次 `Init()` 时清理旧挂载。重试前须协调所有文件使用者；HAL 不提供自动热插拔管理。
 
+## 音频采样（WAV、AIFF、FLAC、MP3、Ogg Vorbis）
+
+公开 API：[`sample/sample.h`](sample/sample.h)（按路径读文件、板子的内存），建立在 [`sample/sample_reader.h`](sample/sample_reader.h)（库本身，纯 C++）之上。指南：[docs/SAMPLES.zh-CN.md](docs/SAMPLES.zh-CN.md)。
+
+`Sample::Load` 把采样文件（整段或一段）读进你指定的内存（PSRAM、内部 RAM、你自己的分配器或缓冲区），可以是 int16、float 或文件原样的采样，单声道、立体声、全部声道或其中一个；`Sample::Probe` 不读入就告诉你文件里是什么（格式、声道、采样率、长度、循环、根音、标记）；`Sample::Stream` 从放不进内存的长文件里任意位置读帧；`Sample::Transcode` 把任何文件写成卡上的 PCM16 WAV。格式：WAV（PCM 8 到 32 位、float、A-law、mu-law、IMA 和 MS ADPCM、extensible）、RIFX、RF64 / BW64、Wave64、AIFF 和 AIFF-C（含 Apple IMA4）、FLAC 和 Ogg FLAC、MP3（Layer I 到 III）、Ogg Vorbis；循环和根音来自 `smpl`、`inst`、AIFF 的 `INST` 以及 `LOOPSTART` 注释。
+
+```cpp
+#include "sample/sample.h"
+
+namespace Sample = CardenzaHAL::Sample;
+
+Sample::Sample kick;                                    // 析构时归还内存
+Sample::LoadOptions options;
+options.conversion = {Sample::Type::Int16, Sample::Channels::Mono};
+Sample::Error error = Sample::Load("Samples/kick.flac", kick, options);  // /sdcard/Apps/<AppName>/Samples/kick.flac，放进 PSRAM
+if (error != Sample::Error::None) printf("kick: %s\n", Sample::ErrorText(error));
+```
+
+板子的规矩它替你守着：卡经过一小块内部可 DMA 的内存读取再复制出去（卡的 DMA 访问不到 PSRAM）；每块大内存申请前都先检查剩余空间和底线（默认 PSRAM 留 256 KB、内部 RAM 留 24 KB），失败返回错误码，不会崩溃。在你自己的、优先级低于音频的任务里调用，不要在音频线程里调用；读 FLAC 和 Vorbis 要留大约 9 KB 栈（栈不够的任务得到 `Error::StackTooSmall`）。FLAC、MP3、Vorbis 用的是原封不动的 dr_flac、dr_mp3 和 stb_vorbis，每个都可以在 menuconfig 里去掉（CardenzaHAL > Samples：-O2 下分别占 61、29、38 KB flash）；不调用这个库的固件不会链接它的任何部分。
+
 ## HOME 键、I2C 与红外
 
 - [`System::GetHomeButton()`](system/system.h) 在 **GPIO0 的 HOME 键**（屏幕左侧的侧键）被按下时返回 `true`。它是独立按键，与矩阵键盘及其中的 Fn 键分开。**短按后松开就打开系统菜单**，**HOME + 空格是截图**（见下节）：菜单开着时 HOME 归系统，在这里读作松开。
@@ -819,6 +839,7 @@ cardenza_target_build_info(${COMPONENT_LIB} ${PROJECT_DIR} HEADER MyBuildInfo.h 
 - [`examples/psram_heap`](examples/psram_heap)：一个小固件，把 PSRAM 加进堆、只给明确申请的代码用，并替换 `new`，让申请失败变成空指针而不是重启。`idf.py -C examples/psram_heap build`。
 - [`examples/launcher_net`](examples/launcher_net)：读出 Launcher 的设置，连上它的 Wi-Fi，发一个 HTTPS 请求再把一切关掉，每一步都打印耗时和内存；它的 `sdkconfig.defaults` 是使用 Net 的固件的参考配置。`idf.py -C examples/launcher_net build`。
 - [`examples/community_presence`](examples/community_presence)：带在线服务的 `CardenzaHAL::Init()`、交接钩子、在日志里打印服务的状态。`idf.py -C examples/community_presence build`。
+- [`examples/sample_check`](examples/sample_check)：采样库（docs/SAMPLES.zh-CN.md）处理 `/sdcard/Apps/sample_check/Samples` 里的每个文件：探测、读进 PSRAM、从中间和开头流式读取、转换其中一个，每一步记录耗时和剩余内存；另有一个在内存里生成的 WAV，没有卡的板子也能测。同一份源码既能编译到板子上，也能编译成网页版（CI 启动网页版时卡上放着库的测试文件）。`idf.py -C examples/sample_check build`。
 - [`examples/hal_check`](examples/hal_check)：通过 HAL 逐个检查板子：每个键的格子和按键灯、音频任务为每个按住的键发一个音、HOME。同一份源码既能编译到板子上，也能编译成网页版。
 - [`examples/usb_network`](examples/usb_network)：板子当 USB 网卡（`usb/network.h`）：<http://cardenza.local> 上有一个实时显示板子信息和链路状态的网页；按任意键切到上行模式（用电脑共享的网络）并通过它取一个网页，再按切回。屏幕颜色就是状态（灰：关，琥珀：等电脑，绿：设备模式就绪，蓝：上行就绪，白条：取网页成功）。`idf.py -C examples/usb_network build`。
 - [`examples/usb_drive`](examples/usb_drive)：SD 卡当 U 盘（`usb/drive.h`）：按任意键把卡借给电脑、再按收回，屏幕颜色就是状态（灰：固件在用，琥珀：交接中，绿：电脑在用，红：失败）。`idf.py -C examples/usb_drive build`。
@@ -873,7 +894,7 @@ HAL 对网页目标的测试：`tests/web`（内核和各个模型，在电脑�
 
 ## 主机测试
 
-[`tests/`](tests) 在电脑上检查 HAL，不需要板子和 ESP-IDF：纯计算部分（按键去抖和按键数上限、LED 帧、背光曲线，以及 Net 的：Launcher 保存网络的格式（用 Launcher 自己的代码生成的数据检验）、请求检查、尝试网络的顺序；在线服务的判断逻辑和 Launcher 的重启票据；固件文件夹的名字，以及在每一步之前都会断电的假卡上搬走旧文件夹）、驱动源码在故意出错的假 ESP-IDF 驱动下运行（让每条出错路径都走一遍），以及网页目标的内核和各个模型（`tests/web`）。CI 在每次推送和每个 PR 上运行它们。
+[`tests/`](tests) 在电脑上检查 HAL，不需要板子和 ESP-IDF：纯计算部分（按键去抖和按键数上限、LED 帧、背光曲线，以及 Net 的：Launcher 保存网络的格式（用 Launcher 自己的代码生成的数据检验）、请求检查、尝试网络的顺序；在线服务的判断逻辑和 Launcher 的重启票据；固件文件夹的名字，以及在每一步之前都会断电的假卡上搬走旧文件夹）、驱动源码在故意出错的假 ESP-IDF 驱动下运行（让每条出错路径都走一遍），采样库（每种格式和编码对照参考 PCM、每种转换、损坏的文件、让每次内存分配轮流失败：`tests/sample_test.cpp`，测试文件由 `tests/sample_fixtures/make_fixtures.py` 生成），以及网页目标的内核和各个模型（`tests/web`）。CI 在每次推送和每个 PR 上运行它们。
 
 ```sh
 cmake -S tests -B build-tests
@@ -906,4 +927,5 @@ ctest --test-dir build-tests --output-on-failure
 - **[ESP-IDF](https://github.com/espressif/esp-idf)**（Espressif）与 **[TinyUSB](https://github.com/hathach/tinyusb)**：这里每个模块所基于的框架，以及 `usb/usb.h` 背后的 USB 协议栈。
 - **[Emscripten](https://emscripten.org)**：网页目标靠它把同一份固件源码跑在浏览器里。
 - **[203 Launcher](https://github.com/203-Systems/203-launcher)**（MIT，源自 [bmorcelli/Launcher](https://github.com/bmorcelli/Launcher)）：系统菜单运行它的绘制、文字和动效代码，授权见 [licenses/203-launcher-LICENSE.txt](licenses/203-launcher-LICENSE.txt)。
+- **[dr_flac 和 dr_mp3](https://github.com/mackron/dr_libs)**（David Reid，公有领域 / MIT-0）及 **[minimp3](https://github.com/lieff/minimp3)**（Lion，CC0），**[stb_vorbis](https://github.com/nothings/stb)**（Sean Barrett，公有领域 / MIT）：采样库的 FLAC、MP3、Ogg Vorbis 解码器，原样放在 [sample/third_party](sample/third_party)；许可见 [licenses/dr_libs-LICENSE.txt](licenses/dr_libs-LICENSE.txt) 和 [licenses/stb_vorbis-LICENSE.txt](licenses/stb_vorbis-LICENSE.txt)。
 - **HarmonyOS Sans**（华为终端有限公司）：系统菜单的中文、日文和越南文用由它生成的点阵（取自 203 Launcher），授权见 [licenses/HarmonyOS-Sans-LICENSE.txt](licenses/HarmonyOS-Sans-LICENSE.txt)。
