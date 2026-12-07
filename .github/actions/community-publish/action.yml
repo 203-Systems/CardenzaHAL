@@ -1,6 +1,6 @@
 # Publishes a firmware version to the 203 community with 203cli, on the channel the Git ref names. This is the
 # standard release of every firmware on the HAL, 203 Systems' own and everyone else's: the community is
-# where devices get firmware (the 203 Launcher installs and updates it by the firmware's code).
+# where devices get firmware (the 203 Launcher's Store, USB from the firmware's page, a send to a bound device).
 #
 #   push to main (dev-branch)   -> dev,    label <version>-dev.<run number>   (unique, in order)
 #   tag vX.Y.Z                  -> stable, label X.Y.Z    (must equal the version: version.txt or 203.json)

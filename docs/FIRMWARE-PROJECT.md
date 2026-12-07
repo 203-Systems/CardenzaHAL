@@ -7,9 +7,9 @@ versions, forks, publishing and what never goes into the repository.
 
 **The standard release is the same for every firmware, 203 Systems' own and everyone else's**: its versions go
 to the 203 community on its channels (stable, beta, dev), from CI with the HAL's `community-publish` action and
-trusted publishing ([Publish](#8-publish)). The community is where devices get firmware: the 203 Launcher
-installs and updates by a firmware's code from it. Building from source and flashing your own board stay
-possible; they are not how a firmware is released.
+trusted publishing ([Publish](#8-publish)). The community is where devices get firmware: from the 203 Launcher's
+Store, over USB from the firmware's page, or sent to a device bound to the user's account; the Launcher keeps it
+updated. Building from source and flashing your own board stay possible; they are not how a firmware is released.
 
 This file is the single source. It lives in CardenzaHAL
 ([`docs/FIRMWARE-PROJECT.md`](https://github.com/203-Systems/CardenzaHAL/blob/main/docs/FIRMWARE-PROJECT.md));
@@ -588,7 +588,7 @@ When a version is sent back: `203cli versions check <VCODE> --json` shows which 
 - **Labels**: 1–32 characters of `0-9 A-Z a-z . _ + -` (`1.4.0`, `1.4.0-rc1`, `0.2.0-dev.57`), no leading `v` (203cli drops it). A label is unique within the firmware, across channels and devices, and is never reused: a version never changes.
 - **Never lower than the newest on the channel**: the Launcher installs the newest by date, so a lower label would take people back. 203cli stops and asks for `--force` when you mean it.
 - **The BIN says its own version** (its app description, from `version.txt`): on stable and beta the label must be that version (203cli stops otherwise); on dev it may add to it (`<version>-dev.<run>`), which keeps CI labels unique and in order.
-- Every version gets its own 6-character code. The firmware's code installs its newest version on the channel chosen in the Launcher; a version's code installs exactly that version.
+- The firmware and each of its versions have a 6-character code, their identifier: each has its page on the community at `/<code>`, and 203cli takes the codes as arguments. Typed in the Launcher's Store search, the firmware's code finds its newest version on the channel chosen there, a version's code exactly that version.
 - One firmware may carry builds for several devices (`devices` in `203.json`); each device has its own newest version per channel.
 - **From CI (the standard release)** the channel follows the Git ref, the same for every firmware:
 
@@ -623,7 +623,7 @@ action. The first version is published by hand, which makes the firmware and giv
 ```sh
 python3 components/CardenzaHAL/tools/cardenza.py build   # the BIN (raise version.txt and CHANGELOG.md first)
 203cli publish --dry-run      # everything checked, nothing changed: fix what it reports
-203cli publish                # uploads, waits for the checks, prints the codes and the pages
+203cli publish                # uploads, waits for the checks, prints the pages and the codes
 git add 203.json && git commit -m "203.json: the firmware's code"   # after the first publish
 203cli link                   # once the repository is on GitHub: its CI publishes (below)
 ```
@@ -634,7 +634,7 @@ Publishing goes through 203cli, by hand or from CI (the action runs it). A proje
 - `203cli publish` reads `203.json` (flags win over it): the firmware (`code`, or made from `name` and `summary` on the first publish), the version (`version.txt` or `version`), the channel (`publish.channel`, else stable), the BINs (`publish.bins`: `build/<project>.bin` for each device), the release notes (`CHANGELOG.md`'s `## <version>` entry).
 - For a CardenzaHAL firmware it also builds the simulator version (`cardenza_web.py build`) and uploads it with the BIN, so the version shows Play once its web build boots. It needs Emscripten for that; without it, install it ([Setup](#emscripten-the-simulator-version)).
 - With `"publish_source": true` it attaches a source archive of the commit (`git archive` of the tracked files): commit first, and nothing secret may be tracked (the server refuses the archive). `203cli source upload <VCODE>` adds one to an existing version.
-- It waits for the checks and prints the firmware's and the version's codes, the version's page and its Play link; a version sent back makes it exit with an error ([Checks](#5-what-the-community-checks)).
+- It waits for the checks and prints the version's page, its Play link and the firmware's and the version's codes; a version sent back makes it exit with an error ([Checks](#5-what-the-community-checks)).
 - Signed in yourself it also needs the page below: the gallery it leaves must hold 3–5 different screenshots, and a description over 3000 characters is refused; both are checked before anything is uploaded.
 - `203cli publish --json` answers in JSON (for agents and CI). `203cli help` lists every command; `203cli rules` prints this file.
 
