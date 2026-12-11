@@ -137,9 +137,9 @@ stream.ReadNext(block, 1024, got);      // 接着的 1024 帧
 
 `Transcode(from, to)` 把这个库能读的任何文件写成 16 位 PCM WAV：循环和根音写进 `smpl`（换算到写出的那一段），
 声道按要求（要流式播放的文件用 `Mono` 或 `Stereo`），可以只写一段（`firstFrame`、`frameCount`），每写一块调用一次
-`progress`（返回 false 就停下：`Error::Cancelled`）。它先写 `<to>.tmp`，同步后改名覆盖 `<to>`：`to` 原有的文件只有
-在新文件完整之后才被替换；失败或取消时删掉 `.tmp`（如果旧文件已删而改名本身失败，则保留 `.tmp`）。`from` 可以就是
-`to`。文件头 512 字节，采样从一个扇区的开头开始。要流式播放压缩采样的固件：转一次，然后流这个 WAV（`Instant` 寻址，
+`progress`（返回 false 就停下：`Error::Cancelled`）。它通过文件库的 `AtomicWriter` 写（[SD-CARD.zh-CN.md](SD-CARD.zh-CN.md)）：先写
+`<to>.tmp`，同步后放到位，所以 `to` 原有的文件只有在新文件完整之后才被替换，任何时刻断电都留下旧文件或新文件之一；失败
+或取消时删掉 `.tmp`。`from` 可以就是 `to`。文件头 512 字节，采样从一个扇区的开头开始。要流式播放压缩采样的固件：转一次，然后流这个 WAV（`Instant` 寻址，
 不占解码器内存）。
 
 ## 栈

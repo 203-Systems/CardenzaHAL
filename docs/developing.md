@@ -30,7 +30,14 @@ Reading the Launcher's Wi-Fi networks and community account needs no write acces
 
 - **Your folder is `/sdcard/Apps/<AppName>/`** ([`storage/app_dir.h`](../storage/app_dir.h), [SD-CARD.md](SD-CARD.md)): nothing at the card's root, nothing in `/sdcard/Launcher/` (the 203 Launcher's). A firmware that moves its folder there calls `Storage::MigrateAppDir` once at the start: one rename, not a copy (FAT renames within the card in milliseconds whatever the folder holds).
 - **Never read through an unbuffered `FILE`**: newlib then reads a byte at a time (a 2 KB block took 33 ms and held a core). Use `read()` on the file's descriptor, or give the `FILE` a buffer.
-- FAT refuses to rename or delete an open file, and ignores case (`Song` and `SONG` are one file).
+- **Write files through [`storage/files.h`](../storage/files.h)** (replace a file whole, append to a log, rename,
+  remove; [SD-CARD.md](SD-CARD.md#rules-for-files)): the power goes whenever the user pulls it, and every step there
+  is checked. Settings: [`storage/settings_file.h`](../storage/settings_file.h); game saves:
+  [`storage/save_slots.h`](../storage/save_slots.h).
+- FAT refuses to rename or delete an open file only with its open-file lock, `CONFIG_FATFS_FS_LOCK` (12 in the board's
+  defaults, `board/sdkconfig.defaults`, since 2026-12; ESP-IDF's default is 0, and then a rename or a delete of an open
+  file goes through and frees clusters the reader still uses). Keep the board's defaults first in your
+  `SDKCONFIG_DEFAULTS`. FAT ignores case (`Song` and `SONG` are one file).
 - A card read takes about 2 ms whatever its size: read in blocks of several KB, from a task below the UI, and never from the audio task.
 - **Audio samples** (WAV, AIFF, FLAC, MP3, Ogg Vorbis): [`sample/sample.h`](../sample/sample.h), [SAMPLES.md](SAMPLES.md). It reads the card the way these notes say, into the RAM you choose. Its FLAC and Vorbis decoders take up to 8 KB of the calling task's stack: give that task 12 KB.
 

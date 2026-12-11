@@ -149,9 +149,9 @@ Every seek is exact: the frame asked for is the frame read.
 `Transcode(from, to)` writes any file this library reads as a 16-bit PCM WAV, with `smpl` for its loop and root
 note (moved to the part written), `Channels` as asked (`Mono` or `Stereo` for a file a firmware will stream), a part
 of it (`firstFrame`, `frameCount`), and `progress` after each block (return false to stop: `Error::Cancelled`). It
-writes `<to>.tmp`, syncs it and renames it over `<to>`: a file already at `to` is replaced only once the new one is
-whole, the `.tmp` is removed after a failure or a cancel (and kept if the rename itself fails after the old file
-went). `from` may be `to`. The header is 512 bytes so the samples start on a sector. For a firmware that streams
+writes through the file library's `AtomicWriter` ([SD-CARD.md](SD-CARD.md#rules-for-files)): `<to>.tmp`, synced, then
+put in place, so a file already at `to` is replaced only once the new one is whole, the power going at any moment
+leaves the old file or the new one, and the `.tmp` is removed after a failure or a cancel. `from` may be `to`. The header is 512 bytes so the samples start on a sector. For a firmware that streams
 compressed samples: transcode once, stream the WAV (`Instant` seeks, no decoder memory).
 
 ## Stack

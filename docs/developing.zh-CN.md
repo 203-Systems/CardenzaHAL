@@ -30,7 +30,12 @@
 
 - **固件的文件夹是 `/sdcard/Apps/<AppName>/`**（[`storage/app_dir.h`](../storage/app_dir.h)，[SD-CARD.zh-CN.md](SD-CARD.zh-CN.md)）：卡的根目录下不放东西，`/sdcard/Launcher/`（203 Launcher 的）里也不放。把文件夹搬过去的固件在启动时调用一次 `Storage::MigrateAppDir`：只改一次名，不复制（FAT 在同一张卡上改名，不管文件夹里有多少东西都只要几毫秒）。
 - **不要通过没有缓冲的 `FILE` 读**：newlib 会一个字节一个字节地读（一个 2 KB 的块花了 33 ms，还占住一个核）。对文件描述符用 `read()`，或者给 `FILE` 设缓冲。
-- FAT 不让改名或删除打开着的文件，而且不分大小写（`Song` 和 `SONG` 是同一个文件）。
+- **通过 [`storage/files.h`](../storage/files.h) 写文件**（整个替换一个文件、往日志后面追加、改名、删除；
+  [SD-CARD.zh-CN.md](SD-CARD.zh-CN.md)）：用户随时可能拔电，那里每一步都检查过。设置：
+  [`storage/settings_file.h`](../storage/settings_file.h)；游戏存档：[`storage/save_slots.h`](../storage/save_slots.h)。
+- 只有打开 FAT 的打开文件锁（`CONFIG_FATFS_FS_LOCK`，2026-12 起板子的默认配置 `board/sdkconfig.defaults` 里是 12）
+  时，FAT 才拒绝改名或删除打开着的文件；ESP-IDF 默认是 0，这时改名、删除照样进行，还会释放读的一方仍在用的簇。
+  `SDKCONFIG_DEFAULTS` 里要把板子的默认配置放在最前面。FAT 不分大小写（`Song` 和 `SONG` 是同一个文件）。
 - 读一次卡约 2 ms，不管读多少：按几 KB 的块读，放在比界面低的任务里读，绝不在音频任务里读。
 - **音频采样**（WAV、AIFF、FLAC、MP3、Ogg Vorbis）：[`sample/sample.h`](../sample/sample.h)，[SAMPLES.zh-CN.md](SAMPLES.zh-CN.md)。它按这里说的方式读卡，读进你指定的内存。它的 FLAC 和 Vorbis 解码器要用调用者任务最多 8 KB 栈：给这个任务 12 KB。
 
