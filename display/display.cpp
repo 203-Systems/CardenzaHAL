@@ -991,11 +991,6 @@ bool CaptureValid()
     return captureFrame != nullptr && captureValid;
 }
 
-void SetPresentHook(PresentHook hook)
-{
-    DisplayLock lock;
-    presentHook = hook;
-}
 
 void RequestSnapshot(uint16_t* frame)
 {
@@ -1106,3 +1101,11 @@ bool SleepPanel()
 }
 
 }  // namespace CardenzaHAL::Display::detail
+
+// hooks/hooks.h's present tap: kept under the display's lock, where Present* reads it, so a tap set (or cleared)
+// is never running any more once this returns.
+void CardenzaHAL::Hooks::SetPresentTap(PresentTap tap)
+{
+    Display::DisplayLock lock;
+    Display::presentHook = tap;
+}

@@ -21,7 +21,7 @@
 #include <soc/rtc_cntl_reg.h>
 #include <soc/rtc_cntl_struct.h>
 
-#include "system/internal/hooks.h"
+#include "hooks/hooks.h"
 #include "system/launcher.h"
 #include "system/settings.h"
 #include "usb/dev_logic.h"
@@ -1226,7 +1226,7 @@ bool Start(const Config& config, int64_t connectAfterUs)
     if (config.console) RedirectConsole();
     g_started.store(true);
     // The system menu (system/menu.h) restarts the board too: it leaves the host first, as Restart does.
-    System::detail::SetUsbStop([] { LeaveHost(); });
+    Hooks::SetUsbStop([] { LeaveHost(); });
     if (connectAfterUs == 0) ESP_LOGI(kTag, "connected as %04x:%04x (USB::Init)", config.vendorId, config.productId);
     return true;
 }

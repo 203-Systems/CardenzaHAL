@@ -28,7 +28,7 @@
 
 #include "display/display.h"
 #include "display/internal/snapshot.h"
-#include "keyboard/internal/space_filter.h"
+#include "hooks/hooks.h"
 #include "screenshot/internal.h"
 #include "screenshot/png.h"
 #include "storage/storage.h"
@@ -689,7 +689,7 @@ void Start()
     if (g_started.exchange(true)) return;
     const esp_app_desc_t* app = esp_app_get_description();
     Logic::FirmwareTag(app != nullptr ? app->project_name : nullptr, g_tag, sizeof(g_tag));
-    Keyboard::detail::SetSpaceFilter(FilterSpace);
+    Hooks::SetSpaceTap(FilterSpace);
     System::detail::StartKeyTask();
 #endif
 }

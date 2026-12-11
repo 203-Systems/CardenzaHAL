@@ -111,11 +111,6 @@ void SetHomeForSystem(bool system)
     homeForSystem.store(system);
 }
 
-void SetUsbStop(void (*stop)())
-{
-    usbStop.store(stop);
-}
-
 void StopUsb()
 {
     if (auto stop = usbStop.exchange(nullptr)) stop();
@@ -124,6 +119,12 @@ void StopUsb()
 }  // namespace detail
 
 }  // namespace CardenzaHAL::System
+
+// hooks/hooks.h's USB stop: kept here, run once by StopUsb.
+void CardenzaHAL::Hooks::SetUsbStop(UsbStop stop)
+{
+    System::usbStop.store(stop);
+}
 
 namespace CardenzaHAL::System::detail {
 

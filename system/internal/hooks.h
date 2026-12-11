@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "hooks/hooks.h"
+
 // What the system menu (system/menu.h) needs from the rest of the HAL. Internal to the HAL.
 namespace CardenzaHAL::System::detail {
 
@@ -13,9 +15,13 @@ namespace CardenzaHAL::System::detail {
     // let go, so the press that opened or closed the menu never reaches the firmware.
     void HoldHomeButton(bool held);
 
-    // USB (usb/usb.cpp) sets how to leave the host before a restart when it started; StopUsb runs it once
-    // (nothing when USB never started, and nothing of TinyUSB is linked for it).
-    void SetUsbStop(void (*stop)());
+    // USB (usb/usb.cpp) sets how to leave the host before a restart when it started (hooks/hooks.h's
+    // Hooks::SetUsbStop; the name here stays); StopUsb runs it once (nothing when USB never started, and nothing
+    // of TinyUSB is linked for it).
+    inline void SetUsbStop(void (*stop)())
+    {
+        Hooks::SetUsbStop(stop);
+    }
     void StopUsb();
 
     // One of the Launcher's tickets (system/launcher.h, LauncherTicket) for the next restart.

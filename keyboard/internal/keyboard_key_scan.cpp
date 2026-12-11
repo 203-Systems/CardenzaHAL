@@ -361,10 +361,6 @@ void InjectKey(int number, bool down)
     else injected[row].fetch_and(static_cast<uint8_t>(~bit), std::memory_order_relaxed);
 }
 
-void SetSpaceFilter(SpaceFilter filter)
-{
-    spaceFilter.store(filter);
-}
 
 void ReleaseInjectedKeys()
 {
@@ -384,3 +380,9 @@ std::size_t InjectedKeys(uint8_t* numbers, std::size_t capacity)
 }
 
 }  // namespace CardenzaHAL::Keyboard::detail
+
+// hooks/hooks.h's space tap: one atomic pointer, loaded each time the firmware reads the keys.
+void CardenzaHAL::Hooks::SetSpaceTap(SpaceTap tap)
+{
+    Keyboard::spaceFilter.store(tap);
+}
