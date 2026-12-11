@@ -53,6 +53,9 @@
 #include "system/settings.h"
 #include "storage/storage.h"
 #include "ui/launcher/motion.h"
+#if CONFIG_CARDENZA_HAL_USB_DEV
+#include "usb/dev.h"
+#endif
 
 namespace CardenzaHAL::SystemMenu {
 
@@ -734,10 +737,25 @@ uint32_t StackFree()
 
 }  // namespace detail
 
+#if CONFIG_CARDENZA_HAL_USB_DEV
+namespace {
+
+// STATUS's "menu" on the development channel (usb/dev.h): it may open, and it is open.
+void UsbStatus(USB::Dev::Writer& json)
+{
+    json.Object().Key("enabled").Bool(Enabled()).Key("open").Bool(IsOpen()).End();
+}
+
+}  // namespace
+#endif
+
 void Start()
 {
     g_menuStarted.store(true);
     System::detail::SetHomeForSystem(g_enabled.load());
+#if CONFIG_CARDENZA_HAL_USB_DEV
+    USB::Dev::RegisterStatus(USB::Dev::StatusPart::Menu, UsbStatus);
+#endif
     System::detail::StartKeyTask();
 }
 

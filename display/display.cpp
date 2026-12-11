@@ -1109,3 +1109,29 @@ void CardenzaHAL::Hooks::SetPresentTap(PresentTap tap)
     Display::DisplayLock lock;
     Display::presentHook = tap;
 }
+
+// hooks/hooks.h's look at the firmware's screen (display/internal/snapshot.h, display/internal/overlay.h).
+bool CardenzaHAL::Hooks::DisplayReady()
+{
+    return Display::detail::Ready();
+}
+
+void CardenzaHAL::Hooks::RequestFrame(uint16_t* frame)
+{
+    Display::detail::RequestSnapshot(frame);
+}
+
+bool CardenzaHAL::Hooks::FrameTaken()
+{
+    return Display::detail::SnapshotTaken();
+}
+
+const uint16_t* CardenzaHAL::Hooks::LastFrame()
+{
+    return Display::detail::LastFramebuffer();
+}
+
+const uint16_t* CardenzaHAL::Hooks::PanelDraws()
+{
+    return Display::detail::PanelDrawsCopy();
+}

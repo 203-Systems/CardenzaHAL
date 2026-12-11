@@ -386,3 +386,19 @@ void CardenzaHAL::Hooks::SetSpaceTap(SpaceTap tap)
 {
     Keyboard::spaceFilter.store(tap);
 }
+
+// hooks/hooks.h's keys from a computer (inject.h).
+void CardenzaHAL::Hooks::InjectKey(int number, bool down)
+{
+    Keyboard::detail::InjectKey(number, down);
+}
+
+void CardenzaHAL::Hooks::ReleaseInjectedKeys()
+{
+    Keyboard::detail::ReleaseInjectedKeys();
+}
+
+std::size_t CardenzaHAL::Hooks::InjectedKeys(uint8_t* numbers, std::size_t capacity)
+{
+    return Keyboard::detail::InjectedKeys(numbers, capacity);
+}

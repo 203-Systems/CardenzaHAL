@@ -33,6 +33,9 @@
 #include "net/presence_logic.h"
 #include "screenshot/screenshot.h"
 #include "system/launcher.h"
+#if CONFIG_CARDENZA_HAL_USB_DEV
+#include "usb/dev.h"
+#endif
 
 namespace CardenzaHAL::Presence {
 
@@ -835,6 +838,16 @@ void Wake()
         StartTaskLocked();  // it ended while the activity kept Wi-Fi down
 }
 
+#if CONFIG_CARDENZA_HAL_USB_DEV
+// STATUS's "presence" on the development channel (usb/dev.h): the service's state (Report::State).
+void UsbStatus(USB::Dev::Writer& json)
+{
+    static constexpr const char* kStates[] = {"off", "idle", "connecting", "online", "waiting", "signed-out", "handing-over"};
+    const auto state = static_cast<std::size_t>(GetReport().state);
+    json.Str(state < sizeof(kStates) / sizeof(kStates[0]) ? kStates[state] : "unknown");
+}
+#endif
+
 }  // namespace
 
 void Start()
@@ -842,6 +855,9 @@ void Start()
     std::lock_guard<std::mutex> lock(g_lifecycle);
     if (g_started) return;
     g_started = true;
+#if CONFIG_CARDENZA_HAL_USB_DEV
+    USB::Dev::RegisterStatus(USB::Dev::StatusPart::Presence, UsbStatus);
+#endif
     StartTaskLocked();
 }
 

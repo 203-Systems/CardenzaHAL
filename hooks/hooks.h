@@ -13,6 +13,9 @@
 // Taps (below the events): one owner each, on a path that must stay cheap. The module the path belongs to
 // keeps the pointer and implements the setter (the same storage and the same guarantees as before there was
 // this header: a single atomic pointer, or the display's lock), so a tap's user includes only this header.
+//
+// Calls (last): a module's function another module calls, declared here and defined by its owner, so the caller
+// includes only this header.
 
 namespace CardenzaHAL::Display {
 struct Region;  // display/region.h
@@ -61,5 +64,43 @@ void SetSpaceTap(SpaceTap tap);
 // System::detail::StopUsb; nothing when USB never started, and nothing of TinyUSB is linked for it). USB's.
 using UsbStop = void (*)();
 void SetUsbStop(UsbStop stop);
+
+// ---- Calls -------------------------------------------------------------------------------------------------
+// A module's function another module calls, implemented by its owner.
+
+// For a look at the firmware's screen (the screenshots, the screen stream, USB's development channel: SCREEN,
+// STATUS). The display's (display/display.cpp). Any task.
+// The panel has shown a frame of the firmware's.
+bool DisplayReady();
+// The next frame the firmware presents (Present*) is copied into `frame` (Display::WIDTH * HEIGHT, as presented);
+// nullptr withdraws the request. Costs the firmware one copy, once.
+void RequestFrame(uint16_t* frame);
+// The requested frame has been copied (true once; then the request is over).
+bool FrameTaken();
+// The framebuffer the firmware last presented (null: none, or it draws through the panel's handles itself). Its
+// memory is the firmware's: read it as it is now.
+const uint16_t* LastFrame();
+// For a firmware that draws through the panel's handles itself (esp_lcd_panel_draw_bitmap): the screen as it drew
+// it, copied by the display as it drew (PSRAM, from its first draw). Null: it drew nothing that way, or there was no
+// PSRAM for the copy.
+const uint16_t* PanelDraws();
+
+// Keys from a computer, on top of the scan: the firmware and the system menu see them (USB's development channel:
+// KEYS, STATUS). The keyboard's (keyboard/). Any task.
+// Key `number` (1..56) down (true) or up.
+void InjectKey(int number, bool down);
+// Every key the computer holds, let go.
+void ReleaseInjectedKeys();
+// The keys the computer holds now (at most `capacity`).
+std::size_t InjectedKeys(uint8_t* numbers, std::size_t capacity);
+// The keys down now as the scan has them (debounced, a computer's too, whatever the system menu hides from the
+// firmware): at most `capacity` (16 at most), their numbers 1..56.
+std::size_t KeysDown(uint8_t* numbers, std::size_t capacity);
+
+// The side key (HOME, GPIO0) held from a computer (true) or let go, on top of the pad (KEYS). The system's
+// (system/system.cpp). Any task.
+void InjectHome(bool down);
+// The side key down now: the pad's, or held from a computer. The system's. Any task.
+bool HomeDown();
 
 }  // namespace CardenzaHAL::Hooks

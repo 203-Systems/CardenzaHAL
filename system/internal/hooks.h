@@ -9,7 +9,8 @@ namespace CardenzaHAL::System::detail {
 
     // The side key (HOME, GPIO0) as the pad reads it, or held from a computer (InjectHome).
     bool HomeButtonRaw();
-    // HOME held (true) or let go from a computer: the development channel (usb/dev.cpp).
+    // HOME held (true) or let go from a computer: the development channel's KEYS, through hooks/hooks.h's
+    // Hooks::InjectHome.
     void InjectHome(bool down);
     // The menu has the side key (true): GetHomeButton reports it released. Then false: hidden until it is
     // let go, so the press that opened or closed the menu never reaches the firmware.

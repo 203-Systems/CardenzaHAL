@@ -17,6 +17,12 @@ question); a screenshot copies one frame at the firmware's next `Present`; nothi
 changes. `CONFIG_CARDENZA_HAL_USB_DEV` (Kconfig, on by default) leaves the development channel's questions out:
 they are then answered with the error `off`; `HELLO`, `INFO` and the settings are still answered.
 
+In the HAL, `usb/dev.cpp` is the transport and the questions about the firmware as a whole, the screen and the
+keys among them (through `hooks/hooks.h`: the core modules never depend on USB); an extension's questions are its
+own (`usb/dev.h`, 2026-12): the screenshots answer `SCREENSHOT`, the system menu and the presence service their
+parts of `STATUS`, each registered when the extension starts. One that is not built or not started answers `off`
+(in `STATUS`: its part as a firmware without it has it).
+
 What it never does: send the device token, or reach files outside the SD card. The only writes are the ones asked
 for: files on the card (`PUT`, `RM`, `MKDIR`, `MV`, and a screenshot `SCREENSHOT` saves), erasing the core dump (`COREDUMP_ERASE`), and a setting
 (`SETTING_SET`, `SETTINGS_RESET`), which the HAL writes to NVS as it writes every change of the settings: a second
@@ -107,7 +113,7 @@ milliseconds. A field the firmware cannot know is `null`.
 
 | op | name | args | answer |
 | --- | --- | --- | --- |
-| `0x00` | `HELLO` | | JSON `{"protocol": 4, "max_args": 52, "dev": true, "settings": true, "info": true, "serial": false, "webusb": true, "screenshot": true}` (`dev`: the development channel's questions are answered; `info`: INFO is, whatever `dev` says (4); `serial`, `webusb`: the board has that way too; 2 had neither field; `screenshot`: SCREENSHOT (`0x12`) is answered, a HAL without it leaves the field out) |
+| `0x00` | `HELLO` | | JSON `{"protocol": 4, "max_args": 52, "dev": true, "settings": true, "info": true, "serial": false, "webusb": true, "screenshot": true}` (`dev`: the development channel's questions are answered; `info`: INFO is, whatever `dev` says (4); `serial`, `webusb`: the board has that way too; 2 had neither field; `screenshot`: SCREENSHOT (`0x12`) is answered (the screenshots started), a HAL without it leaves the field out) |
 | `0x01` | `INFO` | | JSON, below |
 | `0x02` | `PARTITIONS` | | JSON, below |
 | `0x03` | `MEMORY` | `[window]` (optional, 10 ms units, default 50) | JSON, below |

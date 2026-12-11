@@ -27,7 +27,6 @@
 #include <freertos/task.h>
 
 #include "display/display.h"
-#include "display/internal/snapshot.h"
 #include "hooks/hooks.h"
 #include "screenshot/internal.h"
 #include "screenshot/png.h"
@@ -35,6 +34,9 @@
 #include "system/internal/hooks.h"
 #include "system/internal/key_task.h"
 #include "system/settings.h"
+#if CONFIG_CARDENZA_HAL_USB_DEV
+#include "usb/dev.h"
+#endif
 
 namespace CardenzaHAL::Screenshot {
 
@@ -195,17 +197,17 @@ const uint16_t* Grab(uint32_t waitMs, uint16_t*& owned)
     owned = static_cast<uint16_t*>(SlowAlloc(kFrameBytes));
     if (owned != nullptr && waitMs != 0)
     {
-        Display::detail::RequestSnapshot(owned);
+        Hooks::RequestFrame(owned);
         for (uint32_t waited = 0; waited < waitMs; waited += 10)
         {
             vTaskDelay(pdMS_TO_TICKS(10));
-            if (Display::detail::SnapshotTaken()) return owned;
+            if (Hooks::FrameTaken()) return owned;
         }
-        Display::detail::RequestSnapshot(nullptr);
-        if (Display::detail::SnapshotTaken()) return owned;
+        Hooks::RequestFrame(nullptr);
+        if (Hooks::FrameTaken()) return owned;
     }
-    const uint16_t* last = Display::detail::LastFramebuffer();
-    if (last == nullptr) last = Display::detail::PanelDrawsCopy();
+    const uint16_t* last = Hooks::LastFrame();
+    if (last == nullptr) last = Hooks::PanelDraws();
     if (last == nullptr)
     {
         heap_caps_free(owned);
@@ -683,6 +685,28 @@ const char* StatusName(Status status)
     return "?";
 }
 
+#if CONFIG_CARDENZA_HAL_SCREENSHOT && CONFIG_CARDENZA_HAL_USB_DEV
+namespace {
+
+// The development channel's SCREENSHOT (usb/dev.h, docs/usb-dev.md): one as HOME + space takes it, saved and/or
+// sent back. The serial port's word `screenshot` takes no arguments and answers one line: saved, its name as JSON.
+void UsbAnswer(USB::Dev::Answer& answer, const uint8_t* args, std::size_t length)
+{
+    const uint8_t flags = answer.FromSerialWord() ? uint8_t(Logic::Usb::kSave | Logic::Usb::kJson)
+                          : length != 0            ? args[0]
+                                                   : Logic::Usb::kDefaultFlags;
+    const detail::UsbOut out{
+        [](void* context, const void* data, std::size_t size) {
+            return static_cast<USB::Dev::Answer*>(context)->Write(data, size);
+        },
+        &answer};
+    if (const char* error = detail::TakeForUsb(flags, out)) answer.Fail(error);
+    else if (answer.Ok()) answer.Finish();
+}
+
+}  // namespace
+#endif
+
 void Start()
 {
 #if CONFIG_CARDENZA_HAL_SCREENSHOT
@@ -690,6 +714,9 @@ void Start()
     const esp_app_desc_t* app = esp_app_get_description();
     Logic::FirmwareTag(app != nullptr ? app->project_name : nullptr, g_tag, sizeof(g_tag));
     Hooks::SetSpaceTap(FilterSpace);
+#if CONFIG_CARDENZA_HAL_USB_DEV
+    (void)USB::Dev::Register(USB::Dev::kScreenshot, UsbAnswer);
+#endif
     System::detail::StartKeyTask();
 #endif
 }
@@ -752,8 +779,8 @@ void FromKeys(const uint16_t* frame)
         return;
     }
     const uint32_t start = NowMs();
-    const uint16_t* source = frame != nullptr ? frame : Display::detail::LastFramebuffer();
-    if (source == nullptr) source = Display::detail::PanelDrawsCopy();
+    const uint16_t* source = frame != nullptr ? frame : Hooks::LastFrame();
+    if (source == nullptr) source = Hooks::PanelDraws();
     if (source == nullptr)
     {
         PostEffect(nullptr, Card::Words::Unavailable);
@@ -770,8 +797,8 @@ void FromKeys(const uint16_t* frame)
     {
         // No room for a copy: the menu's capture goes when HOME is let go, so the firmware's own buffer is read
         // where it is instead (a frame it may be drawing into: the price of no memory).
-        source = Display::detail::LastFramebuffer();
-        if (source == nullptr) source = Display::detail::PanelDrawsCopy();
+        source = Hooks::LastFrame();
+        if (source == nullptr) source = Hooks::PanelDraws();
         if (source == nullptr)
         {
             PostEffect(nullptr, Card::Words::NoMemory);

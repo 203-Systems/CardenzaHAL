@@ -149,3 +149,12 @@ void SetOverlayFloor(bool on)
 }
 
 }  // namespace CardenzaHAL::Keyboard::detail
+
+// hooks/hooks.h's keys down (the scan's, whatever the overlay hides from the firmware), by number.
+std::size_t CardenzaHAL::Hooks::KeysDown(uint8_t* numbers, std::size_t capacity)
+{
+    Keyboard::Point2D_t keys[16];
+    const std::size_t count = Keyboard::keyboard.overlayKeys(keys, capacity < 16 ? capacity : 16);
+    for (std::size_t i = 0; i < count; ++i) numbers[i] = Keyboard::keyboard.getKeyNum(keys[i]);
+    return count;
+}

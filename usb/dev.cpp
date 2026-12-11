@@ -7,6 +7,10 @@
 // answers through usb.cpp, which waits for room as the computer reads. Flash is read through the cache
 // (memory-mapped), never with the cache disabled; the only writes are the ones asked for (card files, erasing
 // the core dump).
+//
+// It includes no other module's internals: the screen and the keys through hooks/hooks.h's calls (the display's,
+// the keyboard's, the system's), and the extensions' questions (SCREENSHOT, the system menu's and presence's parts
+// of STATUS) are answered by the extensions, which register their handlers when they start (usb/dev.h).
 #include "usb/internal/dev.h"
 
 #include <sdkconfig.h>
@@ -18,14 +22,13 @@
 #include <cstring>
 #include <new>
 
+#include "usb/dev.h"
 #include "usb/dev_logic.h"
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
 
-#include "keyboard/internal/inject.h"
-#include "system/internal/hooks.h"
 #include "system/settings.h"
 #include "system/settings_logic.h"
 
@@ -61,20 +64,13 @@
 #endif
 
 #include "board/pins.h"
-#include "cardenzaHAL.h"
-#include "display/internal/overlay.h"
-#include "display/internal/snapshot.h"
-#include "keyboard/internal/inject.h"
-#include "keyboard/internal/overlay.h"
-#include "system/internal/hooks.h"
-#include "system/menu.h"
+#include "display/display.h"
+#include "hal_init.h"
+#include "hooks/hooks.h"
+#include "keyboard/keyboard.h"
+#include "storage/storage.h"
+#include "system/system.h"
 #include "usb/usb.h"
-#if CONFIG_CARDENZA_HAL_PRESENCE
-#include "net/presence.h"
-#endif
-#if CONFIG_CARDENZA_HAL_SCREENSHOT
-#include "screenshot/internal.h"
-#endif
 
 // Set by CMakeLists.txt when the build is configured.
 #ifndef CARDENZA_HAL_COMMIT
@@ -137,16 +133,66 @@ struct Request {
 QueueHandle_t g_queue = nullptr;  // made on the first request, kept
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_cancel{false};
-std::atomic<bool> g_homeDown{false};
+std::atomic<bool> g_homeDown{false};  // HOME held by the computer (KEYS)
 
-void ReleaseKeys()
+// ---- The questions modules answer (usb/dev.h): a fixed table, filled as they start --------------------------
+
+constexpr std::size_t kRegistrations = 8;
+
+struct Registration {
+    std::atomic<uint8_t> op{0};  // the op + 1; 0: a free slot
+    std::atomic<Handler> handler{nullptr};
+    std::atomic<LetGo> letGo{nullptr};
+};
+
+Registration g_registrations[kRegistrations];
+std::atomic<StatusWriter> g_statusParts[static_cast<std::size_t>(StatusPart::kCount)];
+portMUX_TYPE g_registerMux = portMUX_INITIALIZER_UNLOCKED;
+
+Registration* Find(uint8_t op)
 {
-    Keyboard::detail::ReleaseInjectedKeys();
-    if (g_homeDown.exchange(false)) System::detail::InjectHome(false);
+    for (Registration& registration : g_registrations)
+        if (registration.op.load(std::memory_order_acquire) == op + 1u) return &registration;
+    return nullptr;
+}
+
+// What the channel holds for the computer goes: its keys (KEYS), and what the modules' handlers hold.
+void LetGoAll()
+{
+    Hooks::ReleaseInjectedKeys();
+    if (g_homeDown.exchange(false)) Hooks::InjectHome(false);
+    for (Registration& registration : g_registrations)
+        if (registration.op.load(std::memory_order_acquire) != 0)
+            if (const LetGo letGo = registration.letGo.load()) letGo();
+}
+
+// The protocol's ops an extension answers (docs/usb-dev.md): "off" while nobody registered them.
+bool ModuleOp(uint8_t op)
+{
+    return op == kScreenshot;
+}
+
+// The ops this file answers (or frames: ARG, CANCEL), with the development channel built or not: never a module's.
+// A bit an op.
+constexpr uint32_t ChannelBit(uint8_t op, unsigned word) { return op >> 5 == word ? uint32_t(1) << (op & 31) : 0; }
+constexpr uint32_t ChannelWord(unsigned word)
+{
+    uint32_t bits = 0;
+    for (const uint8_t op : {kHello, kInfo, kPartitions, kMemory, kStorage, kStatus, kI2c, kArg, kScreen, kKeys,
+                             kCoredumpInfo, kCoredumpRead, kCoredumpErase, kLs, kGet, kPutBegin, kPutData, kPutEnd,
+                             kPutAbort, kRm, kMkdir, kMv, kSettings, kSettingGet, kSettingSet, kSettingsReset, kCancel})
+        bits |= ChannelBit(op, word);
+    return bits;
+}
+constexpr uint32_t kChannelOps[4] = {ChannelWord(0), ChannelWord(1), ChannelWord(2), ChannelWord(3)};
+
+bool ChannelOp(uint8_t op)
+{
+    return op < 128 && (kChannelOps[op >> 5] >> (op & 31) & 1u) != 0;
 }
 
 // One answer: messages of up to a payload each, numbered; the last one says so.
-class Stream {
+class Stream final : public Answer {
   public:
     Stream(uint8_t id, Way way) : id_(id), way_(way) {}
     ~Stream()
@@ -154,7 +200,7 @@ class Stream {
         if (!done_) Fail("no answer");
     }
 
-    bool Write(const void* data, std::size_t length)
+    bool Write(const void* data, std::size_t length) override
     {
         const auto* bytes = static_cast<const uint8_t*>(data);
         while (length != 0 && !done_)
@@ -169,21 +215,23 @@ class Stream {
         }
         return !done_;
     }
-    bool Finish()
+    bool Finish() override
     {
         if (done_) return false;
         const bool sent = Send(kFlagLast);
         done_ = true;
         return sent;
     }
-    bool Fail(const char* text)
+    bool Fail(const char* text) override
     {
         if (done_) return false;
         done_ = true;
         const std::size_t length = std::min(std::strlen(text), Chunk());
         return SendMessage(id_, way_, seq_, kFlagLast | kFlagError, reinterpret_cast<const uint8_t*>(text), length, kSendWaitMs);
     }
-    bool Ok() const { return !done_; }
+    bool Ok() const override { return !done_; }
+    bool Cancelled() const override { return g_cancel.load(std::memory_order_relaxed); }
+    bool FromSerialWord() const override { return way_ == Way::Text; }
 
   private:
     std::size_t Chunk() const { return way_ == Way::Sysex ? kSysexPayload : kHidPayload; }
@@ -212,17 +260,9 @@ class Stream {
     bool done_ = false;
 };
 
-struct StreamSink {
-    Stream& stream;
-    bool operator()(const char* text, std::size_t length) { return stream.Write(text, length); }
-};
-using Writer = Json<StreamSink>;
-
 // ---- INFO and what it needs: answered also without CONFIG_CARDENZA_HAL_USB_DEV, so every firmware can be
 // recognised (which firmware, which HAL, which chip). --------------------------------------------------------------
 
-constexpr uint32_t kSnapshotWaitMs = 250; // for the firmware's next frame
-constexpr int kHomeKey = 57;
 #if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH
 constexpr bool kCoredumpEnabled = true;  // the firmware writes a dump when it crashes
 #else
@@ -342,7 +382,7 @@ bool LauncherDescription(esp_app_desc_t& out)
 
 void Info(Stream& stream)
 {
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     const esp_app_desc_t* app = esp_app_get_description();
     char hash[65];
@@ -493,7 +533,7 @@ void Partitions(Stream& stream)
     uint32_t flashBytes = 0;
     esp_flash_get_size(nullptr, &flashBytes);
 
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     FlashReader flash;
     json.Object().Key("flash_bytes").Uint(flashBytes);
@@ -595,7 +635,7 @@ TaskStatus_t* SampleTasks(UBaseType_t& count, configRUN_TIME_COUNTER_TYPE& total
 
 void Memory(Stream& stream, const uint8_t* args, std::size_t length)
 {
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     json.Object();
     Heap(json, "internal", MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -673,7 +713,7 @@ void Memory(Stream& stream, const uint8_t* args, std::size_t length)
 
 void StorageAnswer(Stream& stream)
 {
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     const bool mounted = Storage::IsMounted();
     uint64_t total = 0, free = 0;
@@ -689,27 +729,32 @@ void StorageAnswer(Stream& stream)
     if (json.Ok()) stream.Finish();
 }
 
+// STATUS's extension parts (usb/dev.h's StatusPart): what the extension writes, or what a firmware without it says.
+void WritePart(Writer& json, StatusPart part)
+{
+    static constexpr const char* kKeys[] = {"menu", "presence"};
+    static constexpr const char* kWithout[] = {R"({"enabled":false,"open":false})", "null"};
+    const auto index = static_cast<std::size_t>(part);
+    json.Key(kKeys[index]);
+    if (const StatusWriter writer = g_statusParts[index].load()) writer(json);
+    else json.Value(kWithout[index]);
+}
+
 void Status(Stream& stream)
 {
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     json.Object();
-    json.Key("display").Object().Key("ready").Bool(Display::detail::Ready())
-        .Key("framebuffer").Bool(Display::detail::LastFramebuffer() != nullptr)
+    json.Key("display").Object().Key("ready").Bool(Hooks::DisplayReady())
+        .Key("framebuffer").Bool(Hooks::LastFrame() != nullptr)
         .Key("brightness").Uint(Display::GetBrightness()).End();
-    Keyboard::Point2D_t keys[16];
-    const std::size_t down = Keyboard::detail::OverlayKeys(keys, 16);
+    uint8_t keys[16];
+    const std::size_t down = Hooks::KeysDown(keys, sizeof(keys));
     json.Key("keyboard").Object().Key("down").Array();
-    for (std::size_t index = 0; index < down; ++index) json.Uint(Keyboard::getKeyNum(keys[index]));
-    if (System::detail::HomeButtonRaw()) json.Uint(kHomeKey);
+    for (std::size_t index = 0; index < down; ++index) json.Uint(keys[index]);
+    if (Hooks::HomeDown()) json.Uint(kHomeKey);
     json.End(']').Key("led_brightness").Uint(Keyboard::ledGlobalBrightness()).End();
-    json.Key("menu").Object();
-#if CONFIG_CARDENZA_HAL_SYSTEM_MENU
-    json.Key("enabled").Bool(SystemMenu::Enabled()).Key("open").Bool(SystemMenu::IsOpen());
-#else
-    json.Key("enabled").Bool(false).Key("open").Bool(false);
-#endif
-    json.End();
+    WritePart(json, StatusPart::Menu);
     // The audio endpoints' counters: what the computer played reached the device even when the firmware reads none.
     const AudioCounters audio = AudioStats();
     json.Key("usb").Object().Key("mounted").Bool(Mounted()).Key("audio_in").Bool(AudioInputActive())
@@ -719,14 +764,7 @@ void Status(Stream& stream)
     json.Key("to_host").Object().Key("packets").Uint(audio.packetsToHost).Key("bytes").Uint(audio.bytesToHost)
         .Key("empty").Uint(audio.emptyPacketsToHost).Key("fifo").Uint(audio.fifoToHost).End();
     json.End();
-    json.Key("presence");
-#if CONFIG_CARDENZA_HAL_PRESENCE
-    static constexpr const char* kStates[] = {"off", "idle", "connecting", "online", "waiting", "signed-out", "handing-over"};
-    const auto state = static_cast<std::size_t>(Presence::GetReport().state);
-    json.Str(state < sizeof(kStates) / sizeof(kStates[0]) ? kStates[state] : "unknown");
-#else
-    json.Null();
-#endif
+    WritePart(json, StatusPart::Presence);
     json.End();
     if (json.Ok()) stream.Finish();
 }
@@ -739,7 +777,7 @@ void I2c(Stream& stream)
         stream.Fail("no I2C bus (System::Init has not run)");
         return;
     }
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     json.Object().Key("sda").Int(Pins::kExternalI2cSda).Key("scl").Int(Pins::kExternalI2cScl).Key("devices").Array();
     for (uint16_t address = 0x08; address <= 0x77 && json.Ok(); ++address)
@@ -755,6 +793,8 @@ void I2c(Stream& stream)
 
 // ---- SCREEN, KEYS
 
+constexpr uint32_t kSnapshotWaitMs = 250;  // for the firmware's next frame
+
 void Screen(Stream& stream)
 {
     constexpr std::size_t kPixels = static_cast<std::size_t>(Display::WIDTH) * Display::HEIGHT;
@@ -763,22 +803,22 @@ void Screen(Stream& stream)
     uint8_t source = 1;
     if (frame != nullptr)
     {
-        Display::detail::RequestSnapshot(frame);
+        Hooks::RequestFrame(frame);
         for (uint32_t waited = 0; waited < kSnapshotWaitMs && pixels == nullptr; waited += 10)
         {
             vTaskDelay(pdMS_TO_TICKS(10));
-            if (Display::detail::SnapshotTaken()) pixels = frame;
+            if (Hooks::FrameTaken()) pixels = frame;
         }
         if (pixels == nullptr)
         {
-            Display::detail::RequestSnapshot(nullptr);
-            if (Display::detail::SnapshotTaken()) pixels = frame;
+            Hooks::RequestFrame(nullptr);
+            if (Hooks::FrameTaken()) pixels = frame;
         }
         if (pixels != nullptr) source = 0;
     }
     if (pixels == nullptr)
     {
-        const uint16_t* last = Display::detail::LastFramebuffer();
+        const uint16_t* last = Hooks::LastFrame();
         if (last == nullptr)
         {
             heap_caps_free(frame);
@@ -804,27 +844,6 @@ void Screen(Stream& stream)
     if (sent) stream.Finish();
 }
 
-// SCREENSHOT: one as HOME + space takes it (screenshot/screenshot.h), saved and/or sent back (docs/usb-dev.md).
-void ScreenshotAnswer(Stream& stream, const uint8_t* args, std::size_t length, Way way)
-{
-#if CONFIG_CARDENZA_HAL_SCREENSHOT
-    // The serial port's word `screenshot` takes no arguments and answers one line: saved, its name as JSON.
-    const uint8_t flags = way == Way::Text ? uint8_t(Screenshot::Logic::Usb::kSave | Screenshot::Logic::Usb::kJson)
-                          : length != 0    ? args[0]
-                                           : Screenshot::Logic::Usb::kDefaultFlags;
-    const Screenshot::detail::UsbOut out{
-        [](void* context, const void* data, std::size_t size) { return static_cast<Stream*>(context)->Write(data, size); },
-        &stream};
-    if (const char* error = Screenshot::detail::TakeForUsb(flags, out)) stream.Fail(error);
-    else if (stream.Ok()) stream.Finish();
-#else
-    (void)args;
-    (void)length;
-    (void)way;
-    stream.Fail("off");
-#endif
-}
-
 void Keys(Stream& stream, const uint8_t* args, std::size_t length)
 {
     if (length % 3 != 0)
@@ -840,10 +859,10 @@ void Keys(Stream& stream, const uint8_t* args, std::size_t length)
         if (key == kHomeKey)
         {
             g_homeDown.store(down);
-            System::detail::InjectHome(down);
+            Hooks::InjectHome(down);
         }
         else if (key >= 1 && key <= 56)
-            Keyboard::detail::InjectKey(key, down);
+            Hooks::InjectKey(key, down);
         else
         {
             stream.Fail("no such key (1..56, 57 HOME)");
@@ -851,10 +870,10 @@ void Keys(Stream& stream, const uint8_t* args, std::size_t length)
         }
         if (args[at + 2] != 0) vTaskDelay(pdMS_TO_TICKS(args[at + 2] * 10u));
     }
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     uint8_t held[56];
-    const std::size_t count = Keyboard::detail::InjectedKeys(held, sizeof(held));
+    const std::size_t count = Hooks::InjectedKeys(held, sizeof(held));
     json.Object().Key("down").Array();
     for (std::size_t index = 0; index < count; ++index) json.Uint(held[index]);
     if (g_homeDown.load()) json.Uint(kHomeKey);
@@ -880,7 +899,7 @@ uint32_t CoredumpBytes(FlashReader& flash, const esp_partition_t& partition)
 
 void CoredumpInfo(Stream& stream)
 {
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     const esp_partition_t* partition = CoredumpPartition();
     FlashReader flash;
@@ -955,7 +974,7 @@ void CoredumpErase(Stream& stream)
         stream.Fail("erase failed");
         return;
     }
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     json.Object().Key("erased").Bool(true).End();
     if (json.Ok()) stream.Finish();
@@ -1008,7 +1027,7 @@ void FailErrno(Stream& stream, const char* what)
 
 void Done(Stream& stream, const char* key, const char* path)
 {
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     const std::size_t root = std::strlen(Storage::kMountPoint) + 1;
     json.Object().Key(key).Str(std::strlen(path) > root ? path + root : "").End();
@@ -1025,7 +1044,7 @@ void List(Stream& stream, const uint8_t* args, std::size_t length)
         FailErrno(stream, "open");
         return;
     }
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     json.Object().Key("path").Str(reinterpret_cast<const char*>(args), length).Key("entries").Array();
     char full[kPathCapacity + 260];
@@ -1122,7 +1141,7 @@ void PutBegin(Stream& stream, const uint8_t* args, std::size_t length)
         return;
     }
     g_put = put;
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     json.Object().Key("path").Str(reinterpret_cast<const char*>(args + 4), length - 4).Key("bytes").Uint(put->size).End();
     if (json.Ok()) stream.Finish();
@@ -1208,7 +1227,7 @@ void PutEnd(Stream& stream)
         AbortPut();
         return;
     }
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     const std::size_t root = std::strlen(Storage::kMountPoint) + 1;
     json.Object().Key("path").Str(g_put->path + root).Key("bytes").Uint(g_put->written).End();
@@ -1264,7 +1283,7 @@ void Move(Stream& stream, const uint8_t* args, std::size_t length)
         FailErrno(stream, "move");
         return;
     }
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     const std::size_t root = std::strlen(Storage::kMountPoint) + 1;
     json.Object().Key("moved").Str(from + root).Key("to").Str(to + root).End();
@@ -1313,7 +1332,7 @@ void SettingsList(Writer& json)
 
 void SettingsAnswer(Stream& stream, uint8_t op, const uint8_t* args, std::size_t length)
 {
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     if (op == kSettings || op == kSettingsReset)
     {
@@ -1356,7 +1375,7 @@ void SettingsAnswer(Stream& stream, uint8_t op, const uint8_t* args, std::size_t
 
 void Hello(Stream& stream)
 {
-    StreamSink sink{stream};
+    AnswerSink sink{stream};
     Writer json(sink);
     json.Object().Key("protocol").Int(kProtocol).Key("max_args").Uint(kMaxArgs);
 #if CONFIG_CARDENZA_HAL_USB_DEV
@@ -1365,14 +1384,9 @@ void Hello(Stream& stream)
     constexpr bool kDevChannel = false;
 #endif
     const Identity identity = CurrentIdentity();
-#if CONFIG_CARDENZA_HAL_SCREENSHOT
-    constexpr bool kScreenshots = true;
-#else
-    constexpr bool kScreenshots = false;
-#endif
     json.Key("dev").Bool(kDevChannel).Key("settings").Bool(true).Key("info").Bool(true);
     json.Key("serial").Bool(identity.classes.serial).Key("webusb").Bool(identity.classes.webusb);
-    json.Key("screenshot").Bool(kScreenshots && kDevChannel).End();
+    json.Key("screenshot").Bool(Registered(kScreenshot)).End();
     if (json.Ok()) stream.Finish();
 }
 
@@ -1394,7 +1408,6 @@ void Handle(const Request& request, const uint8_t* args, std::size_t length)
         case kStatus: Status(stream); break;
         case kI2c: I2c(stream); break;
         case kScreen: Screen(stream); break;
-        case kScreenshot: ScreenshotAnswer(stream, args, length, request.way); break;
         case kKeys: Keys(stream, args, length); break;
         case kCoredumpInfo: CoredumpInfo(stream); break;
         case kCoredumpRead: CoredumpRead(stream); break;
@@ -1407,7 +1420,7 @@ void Handle(const Request& request, const uint8_t* args, std::size_t length)
         case kPutAbort:
         {
             AbortPut();
-            StreamSink sink{stream};
+            AnswerSink sink{stream};
             Writer json(sink);
             json.Object().Key("aborted").Bool(true).End();
             if (json.Ok()) stream.Finish();
@@ -1423,7 +1436,6 @@ void Handle(const Request& request, const uint8_t* args, std::size_t length)
         case kStatus:
         case kI2c:
         case kScreen:
-        case kScreenshot:
         case kKeys:
         case kCoredumpInfo:
         case kCoredumpRead:
@@ -1438,14 +1450,22 @@ void Handle(const Request& request, const uint8_t* args, std::size_t length)
         case kMkdir:
         case kMv: stream.Fail("off"); break;
 #endif
-        default: stream.Fail("unknown request"); break;
+        default:
+        {
+            // A module's (usb/dev.h): "off" while the module that answers it is not built or not started.
+            const Registration* registration = Find(request.op);
+            const Handler handler = registration != nullptr ? registration->handler.load() : nullptr;
+            if (handler != nullptr) handler(stream, args, length);
+            else stream.Fail(ModuleOp(request.op) ? "off" : "unknown request");
+            break;
+        }
     }
 }
 
 // What a worker holds goes when it does: keys, a PUT under way, ARG's buffer.
-void LetGo(uint8_t*& argBuffer)
+void ReleaseWorker(uint8_t*& argBuffer)
 {
-    ReleaseKeys();
+    LetGoAll();
 #if CONFIG_CARDENZA_HAL_USB_DEV
     AbortPut();
 #endif
@@ -1463,7 +1483,7 @@ void Worker(void*)
         Request request;
         if (xQueueReceive(g_queue, &request, pdMS_TO_TICKS(kIdleMs)) != pdTRUE)
         {
-            LetGo(argBuffer);
+            ReleaseWorker(argBuffer);
             argLength = 0;
             g_running.store(false);
             // A request queued just now: this worker keeps it, unless the USB task has started another already.
@@ -1526,7 +1546,7 @@ void DevRequest(const uint8_t* data, std::size_t length, Way way)
     const uint8_t op = data[1] & 0x7F;
     if (op == kCancel)
     {
-        ReleaseKeys();
+        LetGoAll();
         if (g_running.load()) g_cancel.store(true);
         return;
     }
@@ -1567,8 +1587,47 @@ void DevRequest(const uint8_t* data, std::size_t length, Way way)
 
 void DevHostGone()
 {
-    ReleaseKeys();
+    LetGoAll();
     if (g_running.load()) g_cancel.store(true);
 }
 
 }  // namespace CardenzaHAL::USB::detail
+
+namespace CardenzaHAL::USB::Dev {
+
+bool Register(Op op, Handler handler, LetGo letGo)
+{
+    if (op >= kCancel || detail::ChannelOp(op) || handler == nullptr) return false;
+    bool registered = false;
+    portENTER_CRITICAL(&detail::g_registerMux);
+    detail::Registration* slot = detail::Find(op);
+    if (slot == nullptr)
+        for (detail::Registration& registration : detail::g_registrations)
+            if (registration.op.load(std::memory_order_relaxed) == 0)
+            {
+                slot = &registration;
+                break;
+            }
+    if (slot != nullptr)
+    {
+        // The handler before the op: whoever finds the op finds its handler.
+        slot->letGo.store(letGo);
+        slot->handler.store(handler);
+        slot->op.store(static_cast<uint8_t>(op + 1u), std::memory_order_release);
+        registered = true;
+    }
+    portEXIT_CRITICAL(&detail::g_registerMux);
+    return registered;
+}
+
+bool Registered(Op op)
+{
+    return detail::Find(op) != nullptr;
+}
+
+void RegisterStatus(StatusPart part, StatusWriter writer)
+{
+    if (part < StatusPart::kCount) detail::g_statusParts[static_cast<std::size_t>(part)].store(writer);
+}
+
+}  // namespace CardenzaHAL::USB::Dev

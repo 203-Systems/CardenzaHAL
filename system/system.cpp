@@ -126,6 +126,17 @@ void CardenzaHAL::Hooks::SetUsbStop(UsbStop stop)
     System::usbStop.store(stop);
 }
 
+// hooks/hooks.h's side key from a computer (the development channel's KEYS).
+void CardenzaHAL::Hooks::InjectHome(bool down)
+{
+    System::detail::InjectHome(down);
+}
+
+bool CardenzaHAL::Hooks::HomeDown()
+{
+    return System::detail::HomeButtonRaw();
+}
+
 namespace CardenzaHAL::System::detail {
 
 std::mutex& NvsWriteMutex()

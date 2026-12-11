@@ -25,7 +25,6 @@
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 
-#include "display/internal/snapshot.h"
 #include "display/region.h"
 #include "hooks/hooks.h"
 #include "usb/camera_logic.h"
@@ -260,7 +259,7 @@ void Stream()
         }
         // A firmware that presents nothing now (a still screen): the frame it last presented.
         if (!g_haveFrame && now - started > kFirstFrameWaitUs)
-            if (const uint16_t* last = Display::detail::LastFramebuffer())
+            if (const uint16_t* last = Hooks::LastFrame())
             {
                 xSemaphoreTake(g_lock, portMAX_DELAY);
                 if (!g_haveFrame)

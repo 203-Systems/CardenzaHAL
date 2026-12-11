@@ -31,7 +31,7 @@ namespace CardenzaHAL::Screenshot::detail {
     // The effect is on the screen (IsShowing): set by the side key's task.
     void SetShowing(bool showing);
 
-    // ---- USB (usb/dev.cpp, SCREENSHOT 0x12) ---------------------------------------------------------------
+    // ---- USB (the development channel's SCREENSHOT 0x12, registered by Start: usb/dev.h) ------------------
     struct UsbOut {
         bool (*write)(void* context, const void* data, std::size_t length);
         void* context;

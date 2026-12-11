@@ -2,7 +2,8 @@
 
 #include <cstdint>
 
-// The development channel's screenshot (usb/dev.cpp). Internal to the HAL.
+// A look at the firmware's frame. Internal to the display: the HAL's other modules use hooks/hooks.h's calls
+// (RequestFrame, FrameTaken, LastFrame, PanelDraws), which forward to these.
 namespace CardenzaHAL::Display::detail {
 
     // The next frame the firmware presents (Present, PresentChanged) is copied into `frame` (WIDTH * HEIGHT,
