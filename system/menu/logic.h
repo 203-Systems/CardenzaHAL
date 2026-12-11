@@ -3,12 +3,31 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "system/menu/words.inc"
 #include "system/settings_logic.h"
+#include "ui/panel.h"
+#include "ui/words.inc"
+
+namespace CardenzaHAL::UI::launcher {
+}
+
+namespace CardenzaHAL::SystemMenu {
+// The 203 Launcher's drawing code the menu runs (ui/launcher/), by the name the menu has always given it.
+namespace launcher = UI::launcher;
+}
 
 // The system menu's decisions and drawing (system/menu.h), pure: no ESP-IDF, so the host tests check them
 // (tests/system_menu_test.cpp). system/menu.cpp runs them on the device.
 namespace CardenzaHAL::SystemMenu::detail {
+
+    // The menu's words (ui/words.inc, shared with the screenshot's card). Declared here, so that they come before
+    // the Launcher's names of its own (its kLanguageCount) where the menu uses both.
+    using UI::words::kLanguageCodes;
+    using UI::words::kLanguageCount;
+    using UI::words::kLanguageNames;
+    using UI::words::kTextCount;
+    using UI::words::kTexts;
+    using UI::words::TextId;
+    using namespace UI::words;  // TextId's names (kTitle, kContinue, ...)
 
     // When the menu opens: screenshot/logic.h (HomeGesture), with the screenshots' HOME + space (the user,
     // 2026-11-24): a short press of HOME, once it is let go.
@@ -183,16 +202,10 @@ namespace CardenzaHAL::SystemMenu::detail {
     // over `firmwarePixel` (null: no picture). Everything the menu puts on the panel is PanelGrey of this.
     uint8_t SceneGrey(int step, uint8_t menuGrey, const uint16_t* firmwarePixel, int x, int y);
 
-    // A grey as the HAL's panel takes it: RGB565 in the processor's byte order (the HAL sets the panel to
-    // little-endian data; the Launcher sends its own setup of the panel the bytes swapped, and its swapped
-    // pixels were other colours here until 2026-11-18), and neutral: red and blue the grey's five bits, green
-    // those five bits as the panel widens them to six (the top bit again at the bottom). The Launcher's own
-    // Lcd::rgb takes green's sixth bit from the grey instead, which is a step of green more or less than the
-    // red and blue beside it on half the greys (20, the selection bar: a little green; 170, the details: a
-    // little magenta): the menu shows black, white and grey only.
-    uint16_t PanelGrey(uint8_t grey);
-    // The pixel is a neutral grey (PanelGrey's rule).
-    bool PanelNeutral(uint16_t pixel);
+    // A grey as the HAL's panel takes it, and whether a pixel is one (ui/panel.h): the menu shows black, white
+    // and grey only.
+    using UI::PanelGrey;
+    using UI::PanelNeutral;
 
     // The backlight as the Launcher sets it on the Cardenza (its src/platform/board.cpp backlightDuty): the
     // duty of its brightness setting `percent` (its NVS value launcher/bright: 10 to 100, 0 or missing 100)

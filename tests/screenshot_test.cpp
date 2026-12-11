@@ -8,15 +8,12 @@
 
 #include "screenshot/card.h"
 #include "screenshot/logic.h"
-#include "system/menu/launcher/motion.h"
-#include "system/menu/logic.h"
-#include "system/menu/words.inc"
+#include "ui/panel.h"
+#include "ui/words.inc"
 
 using namespace CardenzaHAL::Screenshot::Logic;
 namespace Card = CardenzaHAL::Screenshot::Card;
-namespace Menu = CardenzaHAL::SystemMenu::detail;
-
-uint32_t CardenzaHAL::SystemMenu::launcher::launcherMillis() { return 0; }
+namespace Words = CardenzaHAL::UI::words;
 
 namespace {
 
@@ -343,7 +340,7 @@ void TestCard()
     std::vector<uint16_t> firmware(240 * 135), thumb(60 * 34), out(240 * 135);
     for (std::size_t i = 0; i < firmware.size(); ++i) firmware[i] = static_cast<uint16_t>(0x07E0 | (i & 0x1F));  // green
     for (std::size_t i = 0; i < thumb.size(); ++i) thumb[i] = 0xF800;  // red
-    for (int language = 0; language < Menu::kLanguageCount; ++language)
+    for (int language = 0; language < Words::kLanguageCount; ++language)
         for (Card::Words words : {Card::Words::Saved, Card::Words::Taken, Card::Words::NoCard, Card::Words::Failed,
                                   Card::Words::NoMemory, Card::Words::Unavailable})
         {
@@ -376,7 +373,7 @@ void TestCard()
         {
             const uint16_t p = out[y * 240 + x];
             if (kThumb.Contains(x, y)) assert(p == 0xF800);
-            else if (kCard.Contains(x, y)) assert(Menu::PanelNeutral(p));
+            else if (kCard.Contains(x, y)) assert(CardenzaHAL::UI::PanelNeutral(p));
             else assert(p == firmware[y * 240 + x]);
         }
     // A band painted alone is the same as the whole screen's rows.

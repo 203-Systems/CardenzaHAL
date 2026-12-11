@@ -6,8 +6,8 @@
 #include <cstring>
 
 #include "display/backlight_brightness.h"
-#include "system/menu/launcher/lcd.h"
-#include "system/menu/launcher/motion.h"
+#include "ui/launcher/lcd.h"
+#include "ui/launcher/motion.h"
 
 namespace CardenzaHAL::SystemMenu::detail {
 
@@ -350,18 +350,6 @@ uint8_t SceneGrey(int step, uint8_t menuGrey, const uint16_t* firmwarePixel, int
 {
     if (step >= kDissolveSteps || (step > 0 && Dissolved(x, y, step))) return menuGrey;
     return firmwarePixel != nullptr ? BackdropGrey(*firmwarePixel, x, y) : BackdropField(x, y);
-}
-
-uint16_t PanelGrey(uint8_t grey)
-{
-    const uint16_t five = grey >> 3;
-    return static_cast<uint16_t>(five << 11 | (five << 1 | five >> 4) << 5 | five);
-}
-
-bool PanelNeutral(uint16_t pixel)
-{
-    const int red = pixel >> 11, green = (pixel >> 5) & 63, blue = pixel & 31;
-    return red == blue && green == (red << 1 | red >> 4);
 }
 
 int LauncherBrightness(bool found, int32_t stored)

@@ -1,12 +1,12 @@
-// The glyph lookups of the Launcher's i18n.h over the system menu's glyphs (glyphs.inc, read out of the
-// Launcher's tables by tools/launcher_ui.py), and the Launcher's own language state, UTF-8 and text
+// The glyph lookups of the Launcher's i18n.h over the HAL's glyphs (glyphs.inc: those of ui/strings.json, read
+// out of the Launcher's tables by tools/launcher_ui.py), and the Launcher's own language state, UTF-8 and text
 // measuring (i18n_text.inc). Text scales 1 (12 px) and 2 (16 px, the Reset dialog's words) are there.
 #include <algorithm>
 #include <cstring>
 
 #include "i18n.h"
 
-namespace CardenzaHAL::SystemMenu::launcher {
+namespace CardenzaHAL::UI::launcher {
 
 #include "glyphs.inc"
 
@@ -96,4 +96,4 @@ int textAdvance(uint32_t cp, int scale, bool latin)
     return cjk ? cjkScale(scale).em() : 6 * scale;
 }
 
-}  // namespace CardenzaHAL::SystemMenu::launcher
+}  // namespace CardenzaHAL::UI::launcher

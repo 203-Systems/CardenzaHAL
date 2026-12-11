@@ -46,14 +46,15 @@ if(COMMAND idf_component_register)
             system/launcher.cpp
             system/menu.cpp
             system/menu/frame.cpp
-            system/menu/launcher/glyphs.cpp
-            system/menu/launcher/lcd.cpp
             system/menu/logic.cpp
             system/crash_loop.cpp
             system/settings.cpp
             system/settings_appliers.cpp
             system/settings_logic.cpp
             system/system.cpp
+            # The 203 Launcher's drawing code (ui/launcher/): the system menu and the screenshot's card draw with it.
+            ui/launcher/glyphs.cpp
+            ui/launcher/lcd.cpp
             # Samples (sample/sample.h): the reader, its containers and codecs, the vendored decoders.
             sample/file_source.cpp
             sample/sample.cpp

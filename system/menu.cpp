@@ -47,12 +47,12 @@
 #include "system/internal/key_task.h"
 #include "system/launcher.h"
 #include "system/menu/frame.h"
-#include "system/menu/launcher/motion.h"
 #include "system/menu/logic.h"
 #include "system/menu/test.h"
 #include "system/internal/settings_hooks.h"
 #include "system/settings.h"
 #include "storage/storage.h"
+#include "ui/launcher/motion.h"
 
 namespace CardenzaHAL::SystemMenu {
 
@@ -88,13 +88,15 @@ uint32_t NowMs()
 
 }  // namespace
 
-// The Launcher's clock, for its motion (launcher/motion.h).
-namespace launcher {
-uint32_t launcherMillis()
+}  // namespace CardenzaHAL::SystemMenu
+
+// The Launcher's clock, for its motion (ui/launcher/motion.h).
+uint32_t CardenzaHAL::UI::launcher::launcherMillis()
 {
-    return NowMs();
+    return CardenzaHAL::SystemMenu::NowMs();
 }
-}  // namespace launcher
+
+namespace CardenzaHAL::SystemMenu {
 
 namespace {
 

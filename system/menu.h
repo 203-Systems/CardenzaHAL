@@ -3,7 +3,7 @@
 #include <cstdint>
 
 // The system menu: in every firmware on CardenzaHAL, a short press of the side key (HOME, GPIO0), once it is
-// let go, opens the 203 Launcher's list (drawn by the Launcher's own code, system/menu/launcher/; black, white and grey only, at
+// let go, opens the 203 Launcher's list (drawn by the Launcher's own code, ui/launcher/; black, white and grey only, at
 // the Launcher's own backlight setting), over whatever the firmware shows. The firmware's picture goes dark
 // and grey through a dither, and the menu comes through it (system/menu/logic.h). Its items:
 //
