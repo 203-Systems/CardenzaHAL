@@ -2,16 +2,15 @@
 
 #include "sample/sample.h"
 
-#include <cstdio>
 #include <memory>
 #include <new>
-#include <unistd.h>
 
 #include "esp_cpu.h"
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "storage/app_dir.h"
+#include "storage/files.h"
 #include "storage/storage.h"
 
 namespace CardenzaHAL::Sample {
@@ -54,6 +53,20 @@ bool OnCard(const std::string& path)
     const std::string_view mount = Storage::kMountPoint;
     return path.compare(0, mount.size(), mount) == 0 && (path.size() == mount.size() || path[mount.size()] == '/');
 }
+
+// Transcode's output: the new file of a Storage::Files::AtomicWriter (written at the offsets the transcoder asks for:
+// the header first, the samples in order, the header again at the end).
+class AtomicFileWriter final : public Writer {
+public:
+    explicit AtomicFileWriter(Storage::Files::AtomicWriter& file) : file_(file) {}
+    bool Write(uint64_t offset, const void* data, std::size_t bytes) override
+    {
+        return file_.WriteAt(offset, data, bytes) == Storage::Error::None;
+    }
+
+private:
+    Storage::Files::AtomicWriter& file_;
+};
 
 // The path resolved, and NoCard when it is on a card that is not there.
 Error Where(const char* path, std::string& resolved)
@@ -123,26 +136,29 @@ Error Transcode(const char* from, const char* to, const TranscodeOptions& option
     Error error = Where(from, source);
     if (error == Error::None) error = Where(to, target);
     if (error != Error::None) return error;
-    const std::string temporary = target + ".tmp";
+    // The new file goes to <to>.tmp and takes its name only once it is whole and synced; the old one stays <to> (or
+    // <to>.bak for the moment between the two renames) until then (storage/files.h, the card's file scheme).
+    Storage::Files::AtomicWriter output;
+    switch (output.Begin(target))
     {
+    case Storage::Error::None: break;
+    case Storage::Error::NoCard:
+    case Storage::Error::Lent:
+    case Storage::Error::CardLost: return Error::NoCard;
+    case Storage::Error::BadName: return Error::BadArgument;
+    case Storage::Error::Full: return Error::WriteFailed;
+    default: return Error::OpenFailed;
+    }
+    {
+        // Closed before the new file takes the name: `from` may be `to`, and FAT renames no open file.
         FileSource file;
         error = file.Open(source.c_str());
         if (error != Error::None) return error;
-        FileWriter writer;
-        if (writer.Create(temporary.c_str()) != Error::None) return Error::OpenFailed;
+        AtomicFileWriter writer(output);
         error = Transcode(file, writer, BoardHeaps(), options, result);
-        if (error == Error::None && !writer.Sync()) error = Error::WriteFailed;
-        if (!writer.Close() && error == Error::None) error = Error::WriteFailed;
     }
-    if (error != Error::None)
-    {
-        ::unlink(temporary.c_str());
-        return error;
-    }
-    ::unlink(target.c_str());  // FAT's rename does not replace a file
-    // A rename that fails now leaves the new file as <to>.tmp rather than lose it too.
-    if (std::rename(temporary.c_str(), target.c_str()) != 0) return Error::WriteFailed;
-    return Error::None;
+    if (error != Error::None) return error;  // `output` removes <to>.tmp as it goes
+    return output.Commit() == Storage::Error::None ? Error::None : Error::WriteFailed;
 }
 
 }  // namespace CardenzaHAL::Sample
