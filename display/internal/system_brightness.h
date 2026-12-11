@@ -1,6 +1,7 @@
 #pragma once
 
-// The board's screen brightness setting (system/settings.h). Internal to the HAL.
+// The board's screen brightness setting (system/settings.h), its applier the display registers at its start
+// (system/settings_appliers.h). Internal to the HAL.
 namespace CardenzaHAL::Display::detail {
 
     // The backlight at the system setting: `percent` (10 to 100) on the 203 Launcher's duty curve and at its

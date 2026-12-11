@@ -51,6 +51,7 @@ if(COMMAND idf_component_register)
             system/menu/logic.cpp
             system/crash_loop.cpp
             system/settings.cpp
+            system/settings_appliers.cpp
             system/settings_logic.cpp
             system/system.cpp
             # Samples (sample/sample.h): the reader, its containers and codecs, the vendored decoders.

@@ -18,6 +18,7 @@ add_library(CardenzaHalFaultSources STATIC
   ${hal_root}/display/display.cpp ${hal_root}/storage/storage.cpp ${hal_root}/hooks/hooks.cpp
   ${hal_root}/storage/free_space.cpp ${hal_root}/storage/io_queue_host.cpp
   ${hal_root}/ir/ir.cpp ${hal_root}/mic/mic.cpp ${hal_root}/system/settings_logic.cpp
+  ${hal_root}/system/settings_appliers.cpp
   ${hal_root}/system/crash_loop.cpp
   ${hal_root}/keyboard/keyboard.cpp
   ${hal_root}/keyboard/internal/keyboard_key_scan.cpp
@@ -56,6 +57,7 @@ add_test(NAME HalCodecInitOwnership COMMAND CardenzaHalFaultTests codec ownershi
 add_test(NAME HalCodecInitStopFailure COMMAND CardenzaHalFaultTests codec stop)
 add_test(NAME HalCodecRelease COMMAND CardenzaHalFaultTests codec release)
 add_test(NAME HalCodecRegister COMMAND CardenzaHalFaultTests codec register)
+add_test(NAME HalSettingsAppliers COMMAND CardenzaHalFaultTests codec settings)
 # MSVC: a failed assert ends the test instead of waiting on a dialog (../WindowsTestGuard.cpp).
 if(MSVC)
   foreach(target CardenzaHalFaultTests CardenzaDisplayPresentTests)

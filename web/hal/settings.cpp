@@ -1,15 +1,12 @@
 // The board's settings (system/settings.h) on the web target: the same values, ranges and effects (the
 // output's level, the backlight, the key lights' master level), kept for the page's
 // life only: a simulator has no Launcher and no flash of the board to share them with, and no system menu.
+// They reach the drivers as on the board, through what each registered (system/settings_appliers.h).
 #include "system/settings.h"
 
 #include <algorithm>
 #include <mutex>
 
-#include "audio/audio.h"
-#include "audio/internal/codec_volume.h"
-#include "display/internal/system_brightness.h"
-#include "keyboard/keyboard.h"
 #include "system/internal/settings_hooks.h"
 #include "system/settings_logic.h"
 
@@ -27,13 +24,7 @@ void* g_listenerContext = nullptr;
 
 void ApplyOne(Id id, int value)
 {
-    switch (id)
-    {
-        case Id::Volume: (void)Audio::detail::SetVolumeRegister(detail::VolumeRegister(value)); break;
-        case Id::ScreenBrightness: Display::detail::SetSystemBrightness(value); break;
-        case Id::KeyBrightness: Keyboard::setLEDGlobalBrightness(static_cast<uint8_t>(value)); break;
-        default: break;
-    }
+    detail::Apply(id, value);
 }
 
 void Changed(uint32_t changed, const detail::Values& values)
@@ -45,6 +36,7 @@ void Changed(uint32_t changed, const detail::Values& values)
         listener = g_listener;
         context = g_listenerContext;
     }
+    detail::AppliersLive(changed);
     for (int i = 0; i < kCount; ++i)
         if ((changed >> i) & 1)
         {
@@ -120,14 +112,15 @@ namespace detail {
 
 void Load()
 {
-    (void)Audio::detail::SetVolumeRegister(VolumeRegister(Settings::Get(Id::Volume)));
-    Display::detail::SetSystemBrightness(Settings::Get(Id::ScreenBrightness));
+    AppliersLive((1u << kCount) - 1);
+    Apply(Id::Volume, Settings::Get(Id::Volume));
+    Apply(Id::ScreenBrightness, Settings::Get(Id::ScreenBrightness));
 }
 
 void ApplyAfterInit()
 {
     Load();
-    Keyboard::setLEDGlobalBrightness(static_cast<uint8_t>(Settings::Get(Id::KeyBrightness)));
+    Apply(Id::KeyBrightness, Settings::Get(Id::KeyBrightness));
 }
 
 void MenuClosed() {}

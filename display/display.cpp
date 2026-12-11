@@ -7,6 +7,7 @@
 #include "internal/stream.h"
 #include "internal/system_brightness.h"
 #include "../board/pins.h"
+#include "system/settings_appliers.h"
 
 #include <algorithm>
 #include <atomic>
@@ -429,11 +430,35 @@ uint32_t MicrosSince(int64_t start)
     return elapsed > 0 ? static_cast<uint32_t>(elapsed) : 0;
 }
 
+// The board's screen brightness (system/settings.h), displayLock held.
+void SetSystemBrightnessHeld(int percent)
+{
+    systemPercent = std::clamp(percent, 0, 100);
+    firmwareOwns = false;
+    if (firstFramePresented) (void)ApplyDuty(ShownDuty(brightness));
+}
+
+// Its applier (system/settings_appliers.h). The first value comes as the display starts, which the HAL's own
+// paths do with displayLock held (a Present before Init): then it is set under that hold.
+void ApplyBoardBrightness(int percent)
+{
+    const TaskHandle_t self = xTaskGetCurrentTaskHandle();
+    if (self != nullptr && lockHolder.load() == self)
+    {
+        SetSystemBrightnessHeld(percent);
+        return;
+    }
+    detail::SetSystemBrightness(percent);
+}
+
 }  // namespace
 
 bool Init()
 {
     if (displayInitialized) return true;
+    // Before the panel's first frame: once CardenzaHAL::Init read the board's settings, the backlight comes up at
+    // the board's brightness.
+    Settings::OnChange(Settings::Id::ScreenBrightness, ApplyBoardBrightness);
     if (!startupPolicySelected)
     {
         // Launcher boots applications through a software restart. Preserve the
@@ -1049,9 +1074,7 @@ int FirmwareBacklightDuty()
 void SetSystemBrightness(int percent)
 {
     DisplayLock lock;
-    systemPercent = std::clamp(percent, 0, 100);
-    firmwareOwns = false;
-    if (firstFramePresented) (void)ApplyDuty(ShownDuty(brightness));
+    SetSystemBrightnessHeld(percent);
 }
 
 void EndOverlay()

@@ -4,6 +4,7 @@
 #include "internal/keyboard_driver.h"
 #include "internal/flash_guard.h"
 #include "internal/overlay.h"
+#include "system/settings_appliers.h"
 
 namespace CardenzaHAL::Keyboard {
 
@@ -11,11 +12,27 @@ namespace {
 
 KeyboardDriver keyboard;
 
+// The board's settings (system/settings_appliers.h): the key lights' master level, and the lights held dark
+// around a flash write (their scan interrupt is not in IRAM and would leave one row lit).
+void ApplyBoardKeyLights(int level)
+{
+    keyboard.setLEDGlobalBrightness(static_cast<uint8_t>(level));
+}
+
+void DarkForFlash(bool writing)
+{
+    keyboard.holdLightsDark(writing);
+}
+
 }  // namespace
 
 bool init()
 {
-    return keyboard.init();
+    const bool started = keyboard.init();
+    // After the start (the master level's PWM is up then): the board's level, once CardenzaHAL::Init read it.
+    Settings::OnChange(Settings::Id::KeyBrightness, ApplyBoardKeyLights);
+    (void)Settings::OnFlashWrite(DarkForFlash, Settings::kFlashGuardKeyLights);
+    return started;
 }
 
 Point2D_t getKey()
