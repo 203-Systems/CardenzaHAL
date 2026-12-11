@@ -2,6 +2,7 @@
 #include "../system/internal/hooks.h"
 #include "internal/lend.h"
 #include "internal/sd_slot.h"
+#include "internal/space.h"
 
 #include <driver/sdmmc_host.h>
 #include <esp_vfs_fat.h>
@@ -18,12 +19,21 @@ bool lent = false;  // to a computer, as a USB drive (internal/lend.h)
 uint64_t capacity = 0;
 sdmmc_card_t* card = nullptr;
 std::mutex stateMutex;
+uint32_t generation = 0;  // with stateMutex held: a mount, an unmount, a lent or a lost card (internal/space.h)
+
+// Held while something reads the file system outside a file (the free space's count, internal/space.h) and while
+// UnmountLocked unregisters it; taken after stateMutex, never before it.
+std::mutex fsUseMutex;
+bool fsRegistered = false;  // with fsUseMutex held
 
 // The file system lets the card go (with stateMutex held).
 bool UnmountLocked()
 {
     sdmmc_card_t* stale = card;
     card = nullptr;  // The SDK frees the card even if VFS unregister fails.
+    ++generation;
+    std::lock_guard<std::mutex> use(fsUseMutex);
+    fsRegistered = false;
     const bool unmounted = esp_vfs_fat_sdcard_unmount(kMountPoint, stale) == ESP_OK;
     System::detail::RestoreHomeButton();  // the SD driver's slot reset takes GPIO0 too
     return unmounted;
@@ -66,6 +76,11 @@ bool InitLocked()
 
     mounted = true;
     capacity = static_cast<uint64_t>(card->csd.capacity) * card->csd.sector_size;
+    ++generation;
+    {
+        std::lock_guard<std::mutex> use(fsUseMutex);
+        fsRegistered = true;
+    }
     return true;
 }
 
@@ -104,6 +119,7 @@ bool Lend()
     }
     mounted = false;
     lent = true;
+    ++generation;
     return true;
 }
 
@@ -112,6 +128,18 @@ bool GiveBack()
     std::lock_guard<std::mutex> lock(stateMutex);
     lent = false;
     return InitLocked();
+}
+
+uint32_t MountGeneration()
+{
+    std::lock_guard<std::mutex> lock(stateMutex);
+    return generation;
+}
+
+bool WithFileSystem(bool (*use)(void* context), void* context)
+{
+    std::lock_guard<std::mutex> lock(fsUseMutex);
+    return fsRegistered && use(context);
 }
 
 }  // namespace detail
@@ -126,6 +154,7 @@ bool CheckAfterIoError()
         ESP_LOGW("CardenzaStorage", "card stopped responding after I/O error: %s", esp_err_to_name(status));
         mounted = false;
         capacity = 0;
+        ++generation;
     }
     return mounted;
 }

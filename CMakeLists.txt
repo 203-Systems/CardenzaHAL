@@ -33,6 +33,14 @@ if(COMMAND idf_component_register)
             screenshot/screenshot.cpp
             storage/app_dir.cpp
             storage/app_dir_logic.cpp
+            # The file library (storage/files.h, settings_file.h, save_slots.h) and the card's task (io_queue.h);
+            # a computer's builds link card_host.cpp and io_queue_host.cpp instead of card_esp.cpp and io_queue.cpp.
+            storage/card_esp.cpp
+            storage/files.cpp
+            storage/free_space.cpp
+            storage/io_queue.cpp
+            storage/save_slots.cpp
+            storage/settings_file.cpp
             storage/storage.cpp
             system/launcher.cpp
             system/menu.cpp
@@ -191,6 +199,12 @@ list(APPEND cardenza_hal_sources
     ${CMAKE_CURRENT_LIST_DIR}/keyboard/internal/keyboard_led_scan.cpp
     ${CMAKE_CURRENT_LIST_DIR}/storage/app_dir.cpp
     ${CMAKE_CURRENT_LIST_DIR}/storage/app_dir_logic.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/storage/card_esp.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/storage/files.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/storage/free_space.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/storage/io_queue.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/storage/save_slots.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/storage/settings_file.cpp
     ${CMAKE_CURRENT_LIST_DIR}/storage/storage.cpp
 )
 

@@ -14,6 +14,9 @@
 #   reference reader tools/web/screen-stream.js on the streams it records.
 # - network_test: the USB network's address plan, MACs and mDNS answers (usb/network_logic.h).
 # - app_dir_test: a firmware's folder on the card and moving its old one there (storage/app_dir_logic.h).
+# - storage_files_test, storage_settings_test, save_slots_test: the file library (storage/files.h, settings_file.h,
+#   save_slots.h) on a folder that stands for the card (storage/card_host.h): power cuts before every step, names a cut
+#   rename shares, full, missing, lent and lost cards, settings merged with a file changed elsewhere, damaged copies.
 # - screenshot_test: screenshots' decisions (screenshot/logic.h: HOME + space in every order, the menu on release,
 #   space for the firmware, names, the upload queue, answers, the effect) and the effect's card (screenshot/card.h);
 #   screenshot_png_check.py: the PNG encoder (screenshot/png.h) against Python's zlib.
@@ -198,6 +201,25 @@ foreach(variant CardenzaSampleTests CardenzaSampleNoDecoderTests)
 endforeach()
 target_compile_definitions(CardenzaSampleNoDecoderTests PRIVATE CARDENZA_SAMPLE_TEST_NO_DECODERS CONFIG_CARDENZA_HAL_SAMPLE_FLAC=0
   CONFIG_CARDENZA_HAL_SAMPLE_MP3=0 CONFIG_CARDENZA_HAL_SAMPLE_VORBIS=0)
+
+# storage/files.h, settings_file.h, save_slots.h: plain POSIX over storage/card_host.cpp, the card a folder of the build
+# tree (CMAKE_CURRENT_BINARY_DIR), the card's task inline (storage/io_queue_host.cpp). Not on MSVC (no POSIX files).
+if(NOT MSVC)
+  set(cardenza_storage_sources ${hal_root}/storage/files.cpp ${hal_root}/storage/settings_file.cpp
+      ${hal_root}/storage/save_slots.cpp ${hal_root}/storage/card_host.cpp ${hal_root}/storage/io_queue_host.cpp)
+  foreach(pair "CardenzaStorageFilesTests;storage_files_test.cpp" "CardenzaStorageSettingsTests;storage_settings_test.cpp"
+               "CardenzaSaveSlotsTests;save_slots_test.cpp")
+    list(GET pair 0 target)
+    list(GET pair 1 source)
+    add_executable(${target} ${source} ${cardenza_storage_sources})
+    target_include_directories(${target} PRIVATE ${hal_root})
+    if(CARDENZA_SAMPLE_SANITIZE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+      target_compile_options(${target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
+      target_link_options(${target} PRIVATE -fsanitize=address,undefined)
+    endif()
+    add_test(NAME ${target} COMMAND ${target} ${CMAKE_CURRENT_BINARY_DIR})
+  endforeach()
+endif()
 
 add_subdirectory(hal_faults)
 
