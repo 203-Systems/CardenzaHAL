@@ -108,6 +108,12 @@ void TestVolumeTable()
     // In dB: the marks and the ends.
     assert(VolumeDb(1) == -78.0f && VolumeDb(31) == -48.0f && VolumeDb(43) == -42.0f && VolumeDb(127) == 0.0f);
     assert(VolumeDb(0) == -95.5f && VolumeGain(0) == 0.0f && VolumeGain(127) == 1.0f);
+    // Public (system/settings.h) since 2026-12, for simulators and firmware; the detail names are the same ones.
+    static_assert(CardenzaHAL::Settings::kVolumeDefaultLevel == 43 &&
+                  &CardenzaHAL::Settings::detail::kVolumeDefaultLevel == &CardenzaHAL::Settings::kVolumeDefaultLevel);
+    assert(&CardenzaHAL::Settings::detail::VolumeDb == &CardenzaHAL::Settings::VolumeDb &&
+           &CardenzaHAL::Settings::detail::VolumeGain == &CardenzaHAL::Settings::VolumeGain &&
+           &CardenzaHAL::Settings::detail::LegacyVolumeFromLevel == &CardenzaHAL::Settings::LegacyVolumeFromLevel);
     assert(VolumeHalfDb(43) == -84 && VolumeHalfDb(127) == 0 && VolumeHalfDb(32) == -95);
     assert(std::fabs(VolumeGain(43) - 1.0f / 128.0f) < 0.0002f);  // x 1/128 (-42.14 dB): 0.14 dB from the register's -42
     // The green anchors: an exact 1/2^n, 12 registers (6 dB) apart from full scale.

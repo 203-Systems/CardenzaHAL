@@ -95,7 +95,7 @@ namespace CardenzaHAL::Settings::detail {
     inline constexpr int kVolumeTopLevel = 127;      // register 191: 0 dB, the DAC's full scale
     inline constexpr int kVolumeQuietestLevel = 1;   // register 35: -78 dB, the quietest heard (mark 1)
     inline constexpr int kVolumeFineLevel = 31;      // register 95: -48 dB; 0.5 dB a level from here up
-    inline constexpr int kVolumeDefaultLevel = 43;   // register 107: -42 dB, the most comfortable (mark 2)
+    using Settings::kVolumeDefaultLevel;              // 43, register 107: -42 dB, the most comfortable (mark 2)
     inline constexpr uint8_t kCodecUnityRegister = 191;
     // The codec's volume register for each level, 0 to 127.
     inline constexpr uint8_t kVolumeRegisters[kVolumeLevels] = {
@@ -150,12 +150,14 @@ namespace CardenzaHAL::Settings::detail {
     // The level in half decibels below full scale, as the codec has it: (register - 191), -191 at 0 (-95.5 dB,
     // silent), -84 at 43, 0 at 127. Integers: for text without float formatting (system/menu).
     int VolumeHalfDb(int level);
-    // The level in dB: -78 at 1, -42 at 43, 0 at 127; -95.5 at 0 (the codec's register 0: silent).
-    float VolumeDb(int level);
+    // The level in dB: -78 at 1, -42 at 43, 0 at 127; -95.5 at 0 (the codec's register 0: silent). Public since
+    // 2026-12 (Settings::VolumeDb); the name here stays.
+    using Settings::VolumeDb;
     // The same as text: "-78 dB", "-41.5 dB", "0 dB" (ASCII, integers only; at most 10 bytes with the NUL).
     void VolumeDbText(int level, char* out, std::size_t size);
-    // The linear gain of the level, for a simulator: 10^(dB / 20); exactly 0 at level 0, 1 at 127.
-    float VolumeGain(int level);
+    // The linear gain of the level, for a simulator: 10^(dB / 20); exactly 0 at level 0, 1 at 127 (public:
+    // Settings::VolumeGain).
+    using Settings::VolumeGain;
     // The level nearest `db` (1 to 127; the quieter on a tie): what a loudness given in dB is on the board.
     int VolumeLevelForDb(float db);
 
@@ -163,8 +165,9 @@ namespace CardenzaHAL::Settings::detail {
     // An old value's level in dB: -60 (1 - v / 100)^1.5 (0 at 100, -9.86 at 70, -21.2 at 50, -59.1 at 1); 0 is
     // silent (-infinity).
     float LegacyVolumeDb(int percent);
-    // The old value nearest a level by dB (0 at level 0, at least 1 above): what an older firmware is given.
-    int LegacyVolumeFromLevel(int level);
+    // The old value nearest a level by dB (0 at level 0, at least 1 above): what an older firmware is given
+    // (public: Settings::LegacyVolumeFromLevel).
+    using Settings::LegacyVolumeFromLevel;
     // The level nearest an old value by dB (0 at 0, at least 1 above): an older firmware's choice, kept.
     int VolumeLevelFromLegacy(int percent);
 

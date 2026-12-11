@@ -92,4 +92,15 @@ namespace CardenzaHAL::Settings {
     using Listener = void (*)(Id id, int value, void* context);
     void SetListener(Listener listener, void* context);
 
+    // ---- The volume's levels (Volume, VolumeLimit), for what a firmware shows of them or a simulator plays ------
+    // (system/settings_logic.h has the table and the rest; pure, so a simulator links it too.)
+    inline constexpr int kVolumeDefaultLevel = 43;  // -42 dB: the default, the most comfortable on headphones
+    // A level in dB: -78 at 1, -42 at 43, 0 at 127; -95.5 at 0 (the codec's register 0: silent).
+    float VolumeDb(int level);
+    // A level's linear gain, for a simulator: 10^(dB / 20); exactly 0 at level 0, 1 at 127.
+    float VolumeGain(int level);
+    // The volume of before 2026-12-01 (0-100 on a curve) nearest a level by dB, for a firmware that still keeps
+    // that number: 0 at level 0, at least 1 above.
+    int LegacyVolumeFromLevel(int level);
+
 }  // namespace CardenzaHAL::Settings

@@ -78,9 +78,12 @@ A table at a glance (every level is in `kVolumeRegisters`):
 | Register | 0 | 35 | 53 | 73 | 95 | 107 | 119 | 131 | 143 | 155 | 167 | 179 | 191 |
 | dB | silent | -78 | -69 | -59 | -48 | -42 | -36 | -30 | -24 | -18 | -12 | -6 | 0 |
 
-For a firmware and a simulator: `Settings::detail::VolumeRegister(level)`, `VolumeDb(level)`, `VolumeGain(level)`
-(linear, 0 at level 0), `VolumeDbText(level)` ("-42 dB") and `VolumeLevelForDb(db)` in
-[`system/settings_logic.h`](../system/settings_logic.h), which is pure (no ESP-IDF): a simulator may build it.
+For a firmware and a simulator, in [`system/settings.h`](../system/settings.h): `Settings::VolumeDb(level)`,
+`VolumeGain(level)` (linear, 0 at level 0), `LegacyVolumeFromLevel(level)` (the old 0-100 number nearest a level)
+and `kVolumeDefaultLevel` (43). The rest is `Settings::detail::` in
+[`system/settings_logic.h`](../system/settings_logic.h) (`VolumeRegister(level)`, `VolumeDbText(level)` ("-42 dB"),
+`VolumeLevelForDb(db)`; the four above keep their `detail::` names too); both are implemented in
+`system/settings_logic.cpp`, which is pure (no ESP-IDF): a simulator may build it.
 
 ## For a firmware
 
