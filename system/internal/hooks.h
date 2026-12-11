@@ -23,9 +23,8 @@ namespace CardenzaHAL::System::detail {
     // Writes it after everything that would overwrite it (ESP-IDF's timekeeping sync) and restarts.
     [[noreturn]] void RestartWithTicket(uint32_t value);
 
-    // The side key's pad as System::Init sets it (an input with its pull-up). ESP-IDF's SD driver resets
-    // GPIO0 when it lets a 4-bit slot go (its unused d4-d7 are 0): Storage calls this after a mount fails
-    // and after an unmount.
+    // The side key's pad as System::Init sets it (an input with its pull-up): board/home_pin.h, which the SD
+    // card's users (storage, the USB drive) call themselves after the SD driver let a 4-bit slot go.
     void RestoreHomeButton();
 
     // CardenzaHAL::Init, first: early crashes in a row go back to the Launcher (system/crash_loop.cpp).

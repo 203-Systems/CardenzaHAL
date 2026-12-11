@@ -8,9 +8,6 @@ bool Init() { return !Fake::Bad("system"); }
 i2c_master_bus_handle_t GetI2CBus() { return reinterpret_cast<void*>(1); }
 bool GetFuncButton() { return false; }
 void EnterDeepSleep() {}
-namespace detail {
-void RestoreHomeButton() { ++Fake::funcButtonRestores; }
-}
 }
 // The board's settings (system/settings.cpp reads the NVS partition, which these fakes do not have): their
 // defaults, nothing written.

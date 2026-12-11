@@ -34,7 +34,7 @@ inline int panelResets = 0, panelResetPin = -2, resetReason = 1;
 inline bool panelOn = false;
 inline int binarySemaphores = 0, callbackRegistrations = 0;
 inline int backlightConfigurations = 0, backlightWrites = 0, backlightHoldReleases = 0;
-inline int funcButtonRestores = 0;  // System::detail::RestoreHomeButton (hardware_boundary.cpp)
+inline int funcButtonRestores = 0;  // GPIO0, HOME, set up again as an input (board/home_pin.h)
 inline unsigned backlightDuty = 0, backlightPendingDuty = 0;
 inline std::size_t transferredPixels = 0, backlightRevealedAt = 0;
 inline std::array<std::uint16_t, 240 * 135> displayPixels{};
@@ -178,6 +178,14 @@ inline int gpio_hold_dis(int pin) {
   return Fake::Result("gpio");
 }
 inline int gpio_hold_en(int) { return Fake::Result("gpio"); }
+constexpr int GPIO_PULLUP_DISABLE = 0, GPIO_PULLUP_ENABLE = 1, GPIO_PULLDOWN_DISABLE = 0, GPIO_PULLDOWN_ENABLE = 1;
+constexpr int GPIO_INTR_DISABLE = 0;
+struct gpio_config_t { std::uint64_t pin_bit_mask = 0; int mode = 0, pull_up_en = 0, pull_down_en = 0, intr_type = 0; };
+inline int gpio_config(const gpio_config_t* config) {
+  if (config->pin_bit_mask == 1ULL << 0 && config->mode == GPIO_MODE_INPUT && config->pull_up_en == GPIO_PULLUP_ENABLE)
+    ++Fake::funcButtonRestores;
+  return Fake::Result("gpio");
+}
 struct FakeGpioRegisters { std::uint32_t in = ~0u; };
 inline FakeGpioRegisters GPIO;
 struct spi_dev_t {};

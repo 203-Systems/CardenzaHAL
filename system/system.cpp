@@ -3,6 +3,7 @@
 #include "internal/hooks.h"
 #include "internal/key_task.h"
 #include "internal/nvs_access.h"
+#include "../board/home_pin.h"
 #include "../board/pins.h"
 
 #include <driver/i2c_master.h>
@@ -34,22 +35,11 @@ bool InitializeI2CBus()
     return i2c_new_master_bus(&busConfig, &i2cBus) == ESP_OK;
 }
 
-bool ConfigureHomeButton()
-{
-    gpio_config_t config = {};
-    config.pin_bit_mask = 1ULL << Pins::kHomeButton;
-    config.mode = GPIO_MODE_INPUT;
-    config.pull_up_en = GPIO_PULLUP_ENABLE;
-    config.pull_down_en = GPIO_PULLDOWN_DISABLE;
-    config.intr_type = GPIO_INTR_DISABLE;
-    return gpio_config(&config) == ESP_OK;
-}
-
 }  // namespace
 
 bool Init()
 {
-    return InitializeI2CBus() && ConfigureHomeButton();
+    return InitializeI2CBus() && Board::ConfigureHomePin();
 }
 
 void EnterDeepSleep()
@@ -108,7 +98,7 @@ void InjectHome(bool down)
 
 void RestoreHomeButton()
 {
-    (void)ConfigureHomeButton();
+    (void)Board::ConfigureHomePin();
 }
 
 void HoldHomeButton(bool held)
