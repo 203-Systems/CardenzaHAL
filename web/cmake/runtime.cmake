@@ -44,6 +44,7 @@ function(cardenza_web_hal_sources out_var)
         ${CARDENZA_WEB_HAL_DIR}/audio/audio.cpp
         ${CARDENZA_WEB_HAL_DIR}/audio/codec/es8156.cpp
         ${CARDENZA_WEB_HAL_DIR}/display/display.cpp
+        ${CARDENZA_WEB_HAL_DIR}/hooks/hooks.cpp
         ${CARDENZA_WEB_HAL_DIR}/ir/ir.cpp
         ${CARDENZA_WEB_HAL_DIR}/mic/mic.cpp
         ${CARDENZA_WEB_HAL_DIR}/storage/app_dir.cpp

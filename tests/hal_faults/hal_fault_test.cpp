@@ -3,6 +3,7 @@
 #include "audio/codec/es8156.h"
 #include "audio/internal/codec_volume.h"
 #include "audio/internal/duck.h"
+#include "hooks/hooks.h"
 #include "storage/internal/lend.h"
 #include "storage/internal/space.h"
 
@@ -224,6 +225,10 @@ void CodecRelease()
   ES8156::Release();
   Require(Fake::i2cDevices == 0, "a second Release removed a device that was not there");
   Require(ES8156::Init() && ES8156::IsEnabled() && Fake::i2cDevices == 1, "Init did not bind the codec again after Release");
+  // System::EnterDeepSleep emits BeforeDeepSleep, which the codec registered for when it bound (once).
+  CardenzaHAL::Hooks::Emit(CardenzaHAL::Hooks::Event::BeforeDeepSleep);
+  Require(Fake::i2cDevices == 0 && !ES8156::IsEnabled(), "BeforeDeepSleep left the codec on the bus");
+  Require(ES8156::Init() && Fake::i2cDevices == 1, "Init did not bind the codec again after the deep sleep's release");
 }
 
 // One output level whichever way it is set (the board's volume setting and volume-check set the register, a firmware

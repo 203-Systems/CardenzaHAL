@@ -1,5 +1,5 @@
 #include "system.h"
-#include "../audio/codec/es8156.h"
+#include "../hooks/hooks.h"
 #include "internal/hooks.h"
 #include "internal/key_task.h"
 #include "internal/nvs_access.h"
@@ -45,9 +45,9 @@ bool Init()
 void EnterDeepSleep()
 {
     if (i2cBus == nullptr) return;
-    // ESP-IDF deletes a bus only with no device on it: the HAL's codec goes first. Until then the handle
-    // stays, so a bus that could not be deleted is not lost.
-    Audio::Codec::ES8156::Release();
+    // ESP-IDF deletes a bus only with no device on it: the devices on it go first (the HAL's codec registers
+    // for this). Until then the handle stays, so a bus that could not be deleted is not lost.
+    Hooks::Emit(Hooks::Event::BeforeDeepSleep);
     if (i2c_del_master_bus(i2cBus) == ESP_OK) i2cBus = nullptr;
 }
 

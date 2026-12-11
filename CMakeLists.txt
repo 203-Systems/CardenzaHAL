@@ -13,6 +13,7 @@ if(COMMAND idf_component_register)
             audio/audio.cpp
             audio/codec/es8156.cpp
             display/display.cpp
+            hooks/hooks.cpp
             ir/ir.cpp
             keyboard/keyboard.cpp
             keyboard/internal/keyboard_hardware.cpp

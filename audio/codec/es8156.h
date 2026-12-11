@@ -19,8 +19,8 @@ bool SetVolumeRegister(uint8_t value);
 uint8_t VolumeRegister();
 uint8_t RegisterForPercent(uint8_t percent);
 
-// Removes the codec from the I2C bus, so the bus can be deleted (System::EnterDeepSleep). Init (or any
-// later access) binds it again.
+// Removes the codec from the I2C bus, so the bus can be deleted: at System::EnterDeepSleep (Hooks'
+// BeforeDeepSleep, registered when the codec binds). Init (or any later access) binds it again.
 void Release();
 
 }  // namespace CardenzaHAL::Audio::Codec::ES8156
