@@ -23,7 +23,8 @@
 //   settings`), each shot is queued (/sdcard/screenshot/.upload-queue) and goes up to the community account
 //   the Launcher bound the board to, private, by the presence service when it is online (net/presence.h): one
 //   file at a time at priority 1, after its inbox requests, never while the firmware's activity or audio says
-//   no. A shot the community refuses is skipped; the rest wait for the next time.
+//   no (the service asks: Upload, below). A shot the community refuses is skipped; the rest wait for the next
+//   time.
 //
 // Cost: nothing at rest but the keyboard's look at space (a few instructions per updateKeyList). A shot takes a
 // copy of the frame (65 KB of PSRAM) and the encoder's 32 KB (PSRAM when there is some) for the moment it is
@@ -79,5 +80,31 @@ namespace CardenzaHAL::Screenshot {
     // Off by default.
     void SetSpaceWait(bool wait);
     bool SpaceWait();
+
+    // ---- The uploads, for the presence service (net/presence.h): not for firmware -------------------------------
+    // The service asks after each answer of the community's inbox (on its task, priority 1, when nothing holds it
+    // back) and lends its requests for the uploads of the queued shots, as it does where screenshots are built in
+    // (CONFIG_CARDENZA_HAL_SCREENSHOT). The screenshots know nothing of the network but this.
+    struct UploadHeader {
+        const char* name = nullptr;
+        const char* value = nullptr;
+    };
+    struct Uploader {
+        // POST <api><path> with the device token, the service's own headers (the firmware's name, version and image
+        // digest) and `extra`, the body `bytes` bytes read from `fd`. The HTTP status (0: no answer), and the
+        // community's error code from the answer (its "error", net/presence_logic.h ErrorCode) into `code` ("" when
+        // there is none).
+        int (*post)(void* context, const char* path, const UploadHeader* extra, std::size_t extraCount, int fd,
+                    uint64_t bytes, char* code, std::size_t codeCapacity) = nullptr;
+        // The service wants the network back now (switched off, the firmware's activity, the audio late): stop.
+        bool (*stop)(void* context) = nullptr;
+        void* context = nullptr;
+    };
+    // Shots may wait for their upload: screenshots started, uploads not stopped in this run, the board setting
+    // screenshot_upload on and the card mounted. Quick: nothing is read from the card.
+    bool UploadsPending();
+    // Uploads the oldest shots waiting, a few at most (each one file, POST <api>/device/screenshots), through
+    // `uploader`, on the caller's task. Returns at once when none may wait (UploadsPending).
+    void Upload(const Uploader& uploader);
 
 }  // namespace CardenzaHAL::Screenshot

@@ -31,6 +31,7 @@
 #include "net/internal/presence_side.h"
 #include "net/internal/shared_use.h"
 #include "net/presence_logic.h"
+#include "screenshot/screenshot.h"
 #include "system/launcher.h"
 
 namespace CardenzaHAL::Presence {
@@ -95,7 +96,7 @@ std::atomic<uint32_t> g_freeInternal{0};
 
 std::mutex g_hookMutex;
 HandoverHook g_hook = nullptr;
-// Work for the rest of the HAL after an answer (net/internal/presence_side.h: the screenshots' uploads).
+// Work for the rest of the HAL after an answer, besides the screenshots' uploads (net/internal/presence_side.h).
 std::atomic<detail::SideWork> g_sideWork{nullptr};
 void* g_hookContext = nullptr;
 
@@ -334,8 +335,8 @@ Net::SendStatus Ask(const Net::LauncherAccount& account, const char* method, con
     return status;
 }
 
-// The side work's requests (net/internal/presence_side.h): POST <api><path> with the device token, a body read
-// from a file. The HTTP status, 0 when no answer came.
+// The requests of the work for the rest of the HAL (Screenshot::Uploader, net/internal/presence_side.h): POST
+// <api><path> with the device token, a body read from a file. The HTTP status, 0 when no answer came.
 struct SideContext {
     const Net::LauncherAccount* account;
     Audio::TxCounters* lastAudio;
@@ -387,8 +388,26 @@ bool SideStop(void*)
     return Cancelled(nullptr);
 }
 
+#if CONFIG_CARDENZA_HAL_SCREENSHOT
+// The screenshots' requests (Screenshot::Uploader): SidePost, with the community's error code out of its answer.
+int ShotPost(void* context, const char* path, const Screenshot::UploadHeader* extra, std::size_t extraCount, int fd,
+             uint64_t bytes, char* code, std::size_t capacity)
+{
+    constexpr std::size_t kExtraMost = 6;  // SidePost's
+    if (extraCount > kExtraMost) return 0;
+    Net::Header headers[kExtraMost];
+    for (std::size_t i = 0; i < extraCount; ++i) headers[i] = {extra[i].name, extra[i].value};
+    char answer[512];
+    answer[0] = 0;
+    const int status = SidePost(context, path, headers, extraCount, fd, bytes, answer, sizeof(answer));
+    Logic::ErrorCode(answer, std::strlen(answer), code, capacity);
+    return status;
+}
+#endif
+
 // After an answer: the device's clock from the community's when nothing set it (net/presence_logic.h), then the
-// side work (the screenshots' uploads), unless the audio struggled during the request.
+// work for the rest of the HAL (the screenshots' uploads, then a side work's: detail::SetSideWork), unless the
+// audio struggled during the request.
 void AfterAnswer(const Logic::Inbox& inbox, const Net::LauncherAccount& account, Audio::TxCounters& lastAudio,
                  bool audioPaused)
 {
@@ -397,9 +416,20 @@ void AfterAnswer(const Logic::Inbox& inbox, const Net::LauncherAccount& account,
         const timeval now{static_cast<time_t>(inbox.now), 0};
         if (settimeofday(&now, nullptr) == 0) ESP_LOGI(kTag, "the clock set from the community's");
     }
-    const detail::SideWork work = g_sideWork.load();
-    if (work == nullptr || audioPaused || Cancelled(nullptr)) return;
+    if (audioPaused || Cancelled(nullptr)) return;
     SideContext context{&account, &lastAudio};
+#if CONFIG_CARDENZA_HAL_SCREENSHOT
+    if (Screenshot::UploadsPending())
+    {
+        Screenshot::Uploader uploader;
+        uploader.post = ShotPost;
+        uploader.stop = SideStop;
+        uploader.context = &context;
+        Screenshot::Upload(uploader);
+    }
+#endif
+    const detail::SideWork work = g_sideWork.load();
+    if (work == nullptr || Cancelled(nullptr)) return;
     const detail::SideRequests requests{SidePost, SideStop, &context};
     work(requests);
 }

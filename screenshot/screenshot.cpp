@@ -29,8 +29,6 @@
 #include "display/display.h"
 #include "display/internal/snapshot.h"
 #include "keyboard/internal/space_filter.h"
-#include "net/internal/presence_side.h"
-#include "net/presence_logic.h"
 #include "screenshot/internal.h"
 #include "screenshot/png.h"
 #include "storage/storage.h"
@@ -522,7 +520,7 @@ bool FilterSpace(bool down, uint32_t nowMs)
     return shown;
 }
 
-// ---- The uploads (on the presence service's task: net/internal/presence_side.h) -----------------------------
+// ---- The uploads (on the presence service's task: Upload) ---------------------------------------------------
 
 // The queue's text (g_cardMutex held), at most kQueueReadMost bytes (PSRAM when there is some). nullptr: none.
 char* ReadQueue(std::size_t& length)
@@ -595,11 +593,18 @@ bool NextPending(char* name, std::size_t capacity)
     return found;
 }
 
-void UploadSide(const Presence::detail::SideRequests& requests)
+}  // namespace
+
+bool UploadsPending()
 {
-    if (!g_uploadMaybe.load() || g_uploadStopped.load()) return;
-    if (Settings::Get(Settings::Id::ScreenshotUpload) == 0 || !Storage::IsMounted()) return;
-    for (int i = 0; i < kUploadsPerAnswer && !requests.stop(requests.context); ++i)
+    return g_started.load() && g_uploadMaybe.load() && !g_uploadStopped.load() &&
+           Settings::Get(Settings::Id::ScreenshotUpload) != 0 && Storage::IsMounted();
+}
+
+void Upload(const Uploader& uploader)
+{
+    if (uploader.post == nullptr || uploader.stop == nullptr || !UploadsPending()) return;
+    for (int i = 0; i < kUploadsPerAnswer && !uploader.stop(uploader.context); ++i)
     {
         char name[Logic::kNameMax + 1];
         int fd = -1;
@@ -628,18 +633,16 @@ void UploadSide(const Presence::detail::SideRequests& requests)
         char takenText[24] = "";
         if (Logic::ClockSet(static_cast<int64_t>(taken)))
             std::snprintf(takenText, sizeof(takenText), "%lld", static_cast<long long>(taken));
-        Net::Header headers[3];
+        UploadHeader headers[3];
         std::size_t count = 0;
         headers[count++] = {"Content-Type", "image/png"};
         headers[count++] = {"X-Screenshot-Name", name};
         if (takenText[0] != 0) headers[count++] = {"X-Taken-At", takenText};
-        char answer[512];
-        answer[0] = 0;
-        const int status = requests.post(requests.context, "/device/screenshots", headers, count, fd, bytes, answer,
-                                         sizeof(answer));
-        close(fd);
         char code[32];
-        Presence::Logic::ErrorCode(answer, std::strlen(answer), code, sizeof(code));
+        code[0] = 0;
+        const int status = uploader.post(uploader.context, "/device/screenshots", headers, count, fd, bytes, code,
+                                         sizeof(code));
+        close(fd);
         const Logic::Upload verdict = Logic::Classify(status, code);
         std::lock_guard<std::mutex> lock(g_cardMutex);
         switch (verdict)
@@ -662,8 +665,6 @@ void UploadSide(const Presence::detail::SideRequests& requests)
         }
     }
 }
-
-}  // namespace
 
 // ---- The public calls ----------------------------------------------------------------------------------------
 
@@ -689,7 +690,6 @@ void Start()
     const esp_app_desc_t* app = esp_app_get_description();
     Logic::FirmwareTag(app != nullptr ? app->project_name : nullptr, g_tag, sizeof(g_tag));
     Keyboard::detail::SetSpaceFilter(FilterSpace);
-    Presence::detail::SetSideWork(UploadSide);
     System::detail::StartKeyTask();
 #endif
 }

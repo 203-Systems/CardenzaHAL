@@ -32,4 +32,11 @@ bool SpaceWait()
     return false;
 }
 
+bool UploadsPending()
+{
+    return false;
+}
+
+void Upload(const Uploader&) {}
+
 }  // namespace CardenzaHAL::Screenshot

@@ -5,8 +5,9 @@
 
 #include "net/http_request.h"
 
-// Work the presence service (net/presence.h) does for the rest of the HAL while it is online: the screenshots'
-// uploads (screenshot/screenshot.h). Internal to the HAL.
+// Work the presence service (net/presence.h) does for the rest of the HAL while it is online, besides the
+// screenshots' uploads (which it asks the screenshots for: Screenshot::Upload). Internal to the HAL; nothing
+// registers one at present.
 namespace CardenzaHAL::Presence::detail {
 
     // Given to the side work for the length of its call, on the service's task (priority 1), after an inbox
@@ -22,7 +23,7 @@ namespace CardenzaHAL::Presence::detail {
         void* context;
     };
     using SideWork = void (*)(const SideRequests& requests);
-    // One at a time (the screenshots'); nullptr: none. It decides itself, quickly, whether it has anything to do.
+    // One at a time; nullptr: none. It decides itself, quickly, whether it has anything to do.
     void SetSideWork(SideWork work);
 
 }  // namespace CardenzaHAL::Presence::detail
