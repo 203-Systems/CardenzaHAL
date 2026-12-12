@@ -13,6 +13,7 @@ if(COMMAND idf_component_register)
             audio/audio.cpp
             audio/codec/es8156.cpp
             display/display.cpp
+            hooks/hooks.cpp
             ir/ir.cpp
             keyboard/keyboard.cpp
             keyboard/internal/keyboard_hardware.cpp
@@ -45,13 +46,15 @@ if(COMMAND idf_component_register)
             system/launcher.cpp
             system/menu.cpp
             system/menu/frame.cpp
-            system/menu/launcher/glyphs.cpp
-            system/menu/launcher/lcd.cpp
             system/menu/logic.cpp
             system/crash_loop.cpp
             system/settings.cpp
+            system/settings_appliers.cpp
             system/settings_logic.cpp
             system/system.cpp
+            # The 203 Launcher's drawing code (ui/launcher/): the system menu and the screenshot's card draw with it.
+            ui/launcher/glyphs.cpp
+            ui/launcher/lcd.cpp
             # Samples (sample/sample.h): the reader, its containers and codecs, the vendored decoders.
             sample/file_source.cpp
             sample/sample.cpp
@@ -133,91 +136,8 @@ if(COMMAND idf_component_register)
     return()
 endif()
 
-if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
-    project(CardenzaHAL LANGUAGES C CXX)
-endif()
-
-set(cardenza_hal_sources
-    ${CMAKE_CURRENT_LIST_DIR}/cardenzaHAL.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/audio/audio.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/audio/codec/es8156.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/display/display.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/ir/ir.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/mic/mic.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/net/connect_order.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/net/http_request.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/net/launcher_settings.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/net/net.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/net/presence.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/net/presence_logic.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/system/launcher.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/system/menu.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/system/menu/frame.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/system/menu/launcher/glyphs.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/system/menu/launcher/lcd.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/system/menu/logic.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/system/crash_loop.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/system/settings.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/system/settings_logic.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/system/system.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/sample/file_source.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/sample/sample.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/comments.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/convert.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/core.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/detect.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/flac.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/memory.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/mp3.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/riff.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/third_party_flac.c
-    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/third_party_mp3.c
-    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/third_party_vorbis.c
-    ${CMAKE_CURRENT_LIST_DIR}/sample/internal/vorbis.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/usb/camera.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/usb/drive.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/usb/hid.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/usb/network.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/usb/usb.cpp
-)
-
-set(cardenza_hal_embedded_default OFF)
-if(DEFINED IDF_TARGET OR DEFINED COMPONENT_DIR)
-    set(cardenza_hal_embedded_default ON)
-endif()
-
-option(CARDENZA_HAL_ENABLE_EMBEDDED_DRIVERS "Build Cardenza HAL sources that require ESP-IDF drivers" ${cardenza_hal_embedded_default})
-
-if(NOT CARDENZA_HAL_ENABLE_EMBEDDED_DRIVERS)
-    message(FATAL_ERROR "CardenzaHAL is ESP-IDF only. Use DEVICE=CardenzaSim for desktop host builds.")
-endif()
-
-list(APPEND cardenza_hal_sources
-    ${CMAKE_CURRENT_LIST_DIR}/keyboard/keyboard.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/keyboard/internal/keyboard_hardware.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/keyboard/internal/keyboard_key_scan.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/keyboard/internal/keyboard_led_scan.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/storage/app_dir.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/storage/app_dir_logic.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/storage/card_esp.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/storage/files.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/storage/free_space.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/storage/io_queue.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/storage/save_slots.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/storage/settings_file.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/storage/storage.cpp
-)
-
-add_library(CardenzaHAL)
-
-target_sources(CardenzaHAL PRIVATE
-    ${cardenza_hal_sources}
-)
-
-target_include_directories(CardenzaHAL PUBLIC
-    ${CMAKE_CURRENT_LIST_DIR}
-)
-
-target_compile_features(CardenzaHAL PUBLIC cxx_std_17)
-set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/sample/internal/third_party_flac.c ${CMAKE_CURRENT_LIST_DIR}/sample/internal/third_party_mp3.c
-                            ${CMAKE_CURRENT_LIST_DIR}/sample/internal/third_party_vorbis.c PROPERTIES COMPILE_OPTIONS "-w")
+# Outside ESP-IDF there is nothing to build: the HAL is ESP-IDF only. The host builds compile its parts
+# through their own lists: the tests (tests/CMakeLists.txt) and the browser (web/, whose ESP-IDF model
+# calls idf_component_register above).
+message(FATAL_ERROR "CardenzaHAL is an ESP-IDF component: put it in a firmware's EXTRA_COMPONENT_DIRS "
+                    "(docs/FIRMWARE-PROJECT.md). Host builds: tests/ and web/ (tools/cardenza_web.py).")

@@ -16,6 +16,7 @@
 #include "keyboard/internal/key_debounce.h"
 #include "keyboard/internal/led_frame.h"
 #include "keyboard/layout.h"
+#include "system/settings_appliers.h"
 
 #include "web/src/kernel/kernel.h"
 #include "web_keyboard.h"
@@ -89,7 +90,14 @@ void WakeScan(void*)
 
 }  // namespace
 
-bool init()
+namespace {
+
+void ApplyBoardKeyLights(int level)
+{
+    setLEDGlobalBrightness(static_cast<uint8_t>(level));
+}
+
+bool Start()
 {
     if (g_initialized) return true;
     g_mutex = xSemaphoreCreateMutex();
@@ -104,6 +112,16 @@ bool init()
     Publish();
     g_initialized = true;
     return true;
+}
+
+}  // namespace
+
+bool init()
+{
+    const bool started = Start();
+    // The board's key light level (system/settings_appliers.h), as on the board: after the start.
+    Settings::OnChange(Settings::Id::KeyBrightness, ApplyBoardKeyLights);
+    return started;
 }
 
 Point2D_t getKey()

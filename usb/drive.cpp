@@ -24,7 +24,7 @@
 
 #include "storage/internal/lend.h"
 #include "storage/internal/sd_slot.h"
-#include "system/internal/hooks.h"
+#include "board/home_pin.h"
 #endif
 
 namespace CardenzaHAL::USB {
@@ -103,7 +103,7 @@ bool StartCard()
         if (status == ESP_OK) status = sdmmc_card_init(&g_host, &g_card);
         if (status != ESP_OK) sdmmc_host_deinit();
     }
-    System::detail::RestoreHomeButton();
+    (void)Board::ConfigureHomePin();
     if (status != ESP_OK)
     {
         ESP_LOGW(kTag, "no card: %s", esp_err_to_name(status));
@@ -124,7 +124,7 @@ void StopCard()
     if (g_cardUp.exchange(false))
     {
         sdmmc_host_deinit();
-        System::detail::RestoreHomeButton();
+        (void)Board::ConfigureHomePin();
     }
     xSemaphoreGive(g_ioLock);
 }

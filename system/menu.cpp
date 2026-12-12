@@ -47,12 +47,15 @@
 #include "system/internal/key_task.h"
 #include "system/launcher.h"
 #include "system/menu/frame.h"
-#include "system/menu/launcher/motion.h"
 #include "system/menu/logic.h"
 #include "system/menu/test.h"
 #include "system/internal/settings_hooks.h"
 #include "system/settings.h"
 #include "storage/storage.h"
+#include "ui/launcher/motion.h"
+#if CONFIG_CARDENZA_HAL_USB_DEV
+#include "usb/dev.h"
+#endif
 
 namespace CardenzaHAL::SystemMenu {
 
@@ -88,13 +91,15 @@ uint32_t NowMs()
 
 }  // namespace
 
-// The Launcher's clock, for its motion (launcher/motion.h).
-namespace launcher {
-uint32_t launcherMillis()
+}  // namespace CardenzaHAL::SystemMenu
+
+// The Launcher's clock, for its motion (ui/launcher/motion.h).
+uint32_t CardenzaHAL::UI::launcher::launcherMillis()
 {
-    return NowMs();
+    return CardenzaHAL::SystemMenu::NowMs();
 }
-}  // namespace launcher
+
+namespace CardenzaHAL::SystemMenu {
 
 namespace {
 
@@ -732,10 +737,25 @@ uint32_t StackFree()
 
 }  // namespace detail
 
+#if CONFIG_CARDENZA_HAL_USB_DEV
+namespace {
+
+// STATUS's "menu" on the development channel (usb/dev.h): it may open, and it is open.
+void UsbStatus(USB::Dev::Writer& json)
+{
+    json.Object().Key("enabled").Bool(Enabled()).Key("open").Bool(IsOpen()).End();
+}
+
+}  // namespace
+#endif
+
 void Start()
 {
     g_menuStarted.store(true);
     System::detail::SetHomeForSystem(g_enabled.load());
+#if CONFIG_CARDENZA_HAL_USB_DEV
+    USB::Dev::RegisterStatus(USB::Dev::StatusPart::Menu, UsbStatus);
+#endif
     System::detail::StartKeyTask();
 }
 

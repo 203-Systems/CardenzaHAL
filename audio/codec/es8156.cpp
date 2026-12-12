@@ -1,6 +1,7 @@
 #include "es8156.h"
 
 #include "../../system/system.h"
+#include "hooks/hooks.h"
 
 #include <esp_log.h>
 #include <driver/i2c_master.h>
@@ -93,6 +94,8 @@ constexpr esp_err_t kInvalidState = ESP_FAIL;
 #endif
 
 esp_err_t EnsureDeviceHandle();
+// System::EnterDeepSleep deletes the I2C bus, which ESP-IDF allows only with no device on it: the codec goes first.
+void ReleaseBeforeDeepSleep(Hooks::Event, void*);
 esp_err_t ReadRegister(uint8_t reg, uint8_t* value);
 
 bool ReadChipIdRegisters(uint8_t* chipIdMsb, uint8_t* chipIdMid, uint8_t* chipIdLsb)
@@ -184,6 +187,8 @@ esp_err_t EnsureDeviceHandle()
         ESP_LOGE(kLogTag, "Failed to bind ES8156 on I2C bus: %s", esp_err_to_name(status));
         g_codecHandle = nullptr;
     }
+    else
+        (void)Hooks::On(Hooks::Event::BeforeDeepSleep, ReleaseBeforeDeepSleep);  // once, however often it binds
     return status;
 }
 
@@ -348,5 +353,14 @@ void Release()
     g_initialized = false;
     g_enabled = false;
 }
+
+namespace {
+
+void ReleaseBeforeDeepSleep(Hooks::Event, void*)
+{
+    Release();
+}
+
+}  // namespace
 
 }  // namespace CardenzaHAL::Audio::Codec::ES8156

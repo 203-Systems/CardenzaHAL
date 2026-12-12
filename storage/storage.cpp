@@ -1,5 +1,5 @@
 #include "storage.h"
-#include "../system/internal/hooks.h"
+#include "../board/home_pin.h"
 #include "internal/lend.h"
 #include "internal/sd_slot.h"
 #include "internal/space.h"
@@ -35,7 +35,7 @@ bool UnmountLocked()
     std::lock_guard<std::mutex> use(fsUseMutex);
     fsRegistered = false;
     const bool unmounted = esp_vfs_fat_sdcard_unmount(kMountPoint, stale) == ESP_OK;
-    System::detail::RestoreHomeButton();  // the SD driver's slot reset takes GPIO0 too
+    (void)Board::ConfigureHomePin();  // the SD driver's slot reset takes GPIO0 too
     return unmounted;
 }
 
@@ -70,7 +70,7 @@ bool InitLocked()
         // ESP-IDF 5.3's SD driver resets every pin of the slot it gives up, the unused d4-d7 of a 4-bit
         // slot included, which it keeps as 0: GPIO0, HOME, loses its input (it then always reads pressed,
         // and the Launcher's bootloader takes it for its entry key). Seen on the board 2026-11-17, no card.
-        System::detail::RestoreHomeButton();
+        (void)Board::ConfigureHomePin();
         return false;
     }
 

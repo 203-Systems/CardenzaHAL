@@ -4,6 +4,8 @@
 #include "internal/duck.h"
 #include "../board/pins.h"
 #include "../system/system.h"
+#include "system/settings_appliers.h"
+#include "system/settings_logic.h"
 
 #include <esp_attr.h>
 #include <esp_log.h>
@@ -178,10 +180,26 @@ bool EnsureCodecReady()
     return true;
 }
 
+// The board's settings (system/settings_appliers.h): the volume, a level whose codec register the settings'
+// table gives (system/settings_logic.h kVolumeRegisters), not a percent; and the fade around a flash write.
+void ApplyBoardVolume(int level)
+{
+    (void)detail::SetVolumeRegister(Settings::detail::VolumeRegister(level));
+}
+
+void DuckForFlash(bool writing)
+{
+    detail::Duck(writing);
+}
+
 }  // namespace
 
 bool Init(i2s_slot_mode_t mode)
 {
+    // Before the codec starts (and outside codecMutex, which the applier takes): once CardenzaHAL::Init read the
+    // board's volume, the codec starts at it.
+    Settings::OnChange(Settings::Id::Volume, ApplyBoardVolume);
+    (void)Settings::OnFlashWrite(DuckForFlash, Settings::kFlashGuardAudio);
     std::lock_guard<std::mutex> lock(codecMutex);
     if (codecStandbyRequested || EnsureI2sInitialized(mode) != ESP_OK) return false;
     if (ownedTxStopPending)

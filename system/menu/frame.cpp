@@ -1,6 +1,6 @@
 // The system menu's frames: the 203 Launcher's menuFrame, status rail and dialog on the Cardenza (its
 // src/display.cpp, with `wide` and `square` false), ported line by line onto the Launcher's own drawing
-// code (launcher/), and the pages it draws inline elsewhere: its Backlight page (src/settings.cpp
+// code (ui/launcher/), and the pages it draws inline elsewhere: its Backlight page (src/settings.cpp
 // setBrightnessMenu) for a value, and the rows of its About page (drawAbout) for what the board is.
 // Only what the menu's pages use is here: rows with a label, a description and a value; no buttons in rows,
 // signal bars or software rows (Launch / More); no touch, no hold to confirm.
@@ -12,11 +12,13 @@
 #include <cstdio>
 #include <vector>
 
-#include "system/menu/launcher/lcd.h"
-#include "system/menu/launcher/motion.h"
-#include "system/menu/launcher/ui_layout.h"
+#include "ui/launcher/lcd.h"
+#include "ui/launcher/motion.h"
+#include "ui/launcher/ui_layout.h"
 
-namespace CardenzaHAL::SystemMenu::launcher {
+// The menu's frames in the Launcher's own terms (its names unqualified, as in its src/display.cpp); local to
+// this file.
+namespace CardenzaHAL::UI::launcher {
 
 namespace {
 
@@ -30,7 +32,7 @@ struct Option {
     String value;
 };
 
-#include "system/menu/launcher/labels.inc"
+#include "ui/launcher/labels.inc"
 
 // Short page names for the side rail (the Launcher's railTitle, without its table of its own pages' short
 // names): the first word, and only then an ellipsis. `limit` in pixels along the rail.
@@ -310,7 +312,7 @@ String Fill(const char* pattern, const String& a, const String& b = String())
 
 }  // namespace
 
-}  // namespace CardenzaHAL::SystemMenu::launcher
+}  // namespace CardenzaHAL::UI::launcher
 
 namespace CardenzaHAL::SystemMenu::detail {
 

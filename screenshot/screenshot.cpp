@@ -27,16 +27,16 @@
 #include <freertos/task.h>
 
 #include "display/display.h"
-#include "display/internal/snapshot.h"
-#include "keyboard/internal/space_filter.h"
-#include "net/internal/presence_side.h"
-#include "net/presence_logic.h"
+#include "hooks/hooks.h"
 #include "screenshot/internal.h"
 #include "screenshot/png.h"
 #include "storage/storage.h"
 #include "system/internal/hooks.h"
 #include "system/internal/key_task.h"
 #include "system/settings.h"
+#if CONFIG_CARDENZA_HAL_USB_DEV
+#include "usb/dev.h"
+#endif
 
 namespace CardenzaHAL::Screenshot {
 
@@ -197,17 +197,17 @@ const uint16_t* Grab(uint32_t waitMs, uint16_t*& owned)
     owned = static_cast<uint16_t*>(SlowAlloc(kFrameBytes));
     if (owned != nullptr && waitMs != 0)
     {
-        Display::detail::RequestSnapshot(owned);
+        Hooks::RequestFrame(owned);
         for (uint32_t waited = 0; waited < waitMs; waited += 10)
         {
             vTaskDelay(pdMS_TO_TICKS(10));
-            if (Display::detail::SnapshotTaken()) return owned;
+            if (Hooks::FrameTaken()) return owned;
         }
-        Display::detail::RequestSnapshot(nullptr);
-        if (Display::detail::SnapshotTaken()) return owned;
+        Hooks::RequestFrame(nullptr);
+        if (Hooks::FrameTaken()) return owned;
     }
-    const uint16_t* last = Display::detail::LastFramebuffer();
-    if (last == nullptr) last = Display::detail::PanelDrawsCopy();
+    const uint16_t* last = Hooks::LastFrame();
+    if (last == nullptr) last = Hooks::PanelDraws();
     if (last == nullptr)
     {
         heap_caps_free(owned);
@@ -522,7 +522,7 @@ bool FilterSpace(bool down, uint32_t nowMs)
     return shown;
 }
 
-// ---- The uploads (on the presence service's task: net/internal/presence_side.h) -----------------------------
+// ---- The uploads (on the presence service's task: Upload) ---------------------------------------------------
 
 // The queue's text (g_cardMutex held), at most kQueueReadMost bytes (PSRAM when there is some). nullptr: none.
 char* ReadQueue(std::size_t& length)
@@ -595,11 +595,18 @@ bool NextPending(char* name, std::size_t capacity)
     return found;
 }
 
-void UploadSide(const Presence::detail::SideRequests& requests)
+}  // namespace
+
+bool UploadsPending()
 {
-    if (!g_uploadMaybe.load() || g_uploadStopped.load()) return;
-    if (Settings::Get(Settings::Id::ScreenshotUpload) == 0 || !Storage::IsMounted()) return;
-    for (int i = 0; i < kUploadsPerAnswer && !requests.stop(requests.context); ++i)
+    return g_started.load() && g_uploadMaybe.load() && !g_uploadStopped.load() &&
+           Settings::Get(Settings::Id::ScreenshotUpload) != 0 && Storage::IsMounted();
+}
+
+void Upload(const Uploader& uploader)
+{
+    if (uploader.post == nullptr || uploader.stop == nullptr || !UploadsPending()) return;
+    for (int i = 0; i < kUploadsPerAnswer && !uploader.stop(uploader.context); ++i)
     {
         char name[Logic::kNameMax + 1];
         int fd = -1;
@@ -628,18 +635,16 @@ void UploadSide(const Presence::detail::SideRequests& requests)
         char takenText[24] = "";
         if (Logic::ClockSet(static_cast<int64_t>(taken)))
             std::snprintf(takenText, sizeof(takenText), "%lld", static_cast<long long>(taken));
-        Net::Header headers[3];
+        UploadHeader headers[3];
         std::size_t count = 0;
         headers[count++] = {"Content-Type", "image/png"};
         headers[count++] = {"X-Screenshot-Name", name};
         if (takenText[0] != 0) headers[count++] = {"X-Taken-At", takenText};
-        char answer[512];
-        answer[0] = 0;
-        const int status = requests.post(requests.context, "/device/screenshots", headers, count, fd, bytes, answer,
-                                         sizeof(answer));
-        close(fd);
         char code[32];
-        Presence::Logic::ErrorCode(answer, std::strlen(answer), code, sizeof(code));
+        code[0] = 0;
+        const int status = uploader.post(uploader.context, "/device/screenshots", headers, count, fd, bytes, code,
+                                         sizeof(code));
+        close(fd);
         const Logic::Upload verdict = Logic::Classify(status, code);
         std::lock_guard<std::mutex> lock(g_cardMutex);
         switch (verdict)
@@ -663,8 +668,6 @@ void UploadSide(const Presence::detail::SideRequests& requests)
     }
 }
 
-}  // namespace
-
 // ---- The public calls ----------------------------------------------------------------------------------------
 
 const char* StatusName(Status status)
@@ -682,14 +685,38 @@ const char* StatusName(Status status)
     return "?";
 }
 
+#if CONFIG_CARDENZA_HAL_SCREENSHOT && CONFIG_CARDENZA_HAL_USB_DEV
+namespace {
+
+// The development channel's SCREENSHOT (usb/dev.h, docs/usb-dev.md): one as HOME + space takes it, saved and/or
+// sent back. The serial port's word `screenshot` takes no arguments and answers one line: saved, its name as JSON.
+void UsbAnswer(USB::Dev::Answer& answer, const uint8_t* args, std::size_t length)
+{
+    const uint8_t flags = answer.FromSerialWord() ? uint8_t(Logic::Usb::kSave | Logic::Usb::kJson)
+                          : length != 0            ? args[0]
+                                                   : Logic::Usb::kDefaultFlags;
+    const detail::UsbOut out{
+        [](void* context, const void* data, std::size_t size) {
+            return static_cast<USB::Dev::Answer*>(context)->Write(data, size);
+        },
+        &answer};
+    if (const char* error = detail::TakeForUsb(flags, out)) answer.Fail(error);
+    else if (answer.Ok()) answer.Finish();
+}
+
+}  // namespace
+#endif
+
 void Start()
 {
 #if CONFIG_CARDENZA_HAL_SCREENSHOT
     if (g_started.exchange(true)) return;
     const esp_app_desc_t* app = esp_app_get_description();
     Logic::FirmwareTag(app != nullptr ? app->project_name : nullptr, g_tag, sizeof(g_tag));
-    Keyboard::detail::SetSpaceFilter(FilterSpace);
-    Presence::detail::SetSideWork(UploadSide);
+    Hooks::SetSpaceTap(FilterSpace);
+#if CONFIG_CARDENZA_HAL_USB_DEV
+    (void)USB::Dev::Register(USB::Dev::kScreenshot, UsbAnswer);
+#endif
     System::detail::StartKeyTask();
 #endif
 }
@@ -752,8 +779,8 @@ void FromKeys(const uint16_t* frame)
         return;
     }
     const uint32_t start = NowMs();
-    const uint16_t* source = frame != nullptr ? frame : Display::detail::LastFramebuffer();
-    if (source == nullptr) source = Display::detail::PanelDrawsCopy();
+    const uint16_t* source = frame != nullptr ? frame : Hooks::LastFrame();
+    if (source == nullptr) source = Hooks::PanelDraws();
     if (source == nullptr)
     {
         PostEffect(nullptr, Card::Words::Unavailable);
@@ -770,8 +797,8 @@ void FromKeys(const uint16_t* frame)
     {
         // No room for a copy: the menu's capture goes when HOME is let go, so the firmware's own buffer is read
         // where it is instead (a frame it may be drawing into: the price of no memory).
-        source = Display::detail::LastFramebuffer();
-        if (source == nullptr) source = Display::detail::PanelDrawsCopy();
+        source = Hooks::LastFrame();
+        if (source == nullptr) source = Hooks::PanelDraws();
         if (source == nullptr)
         {
             PostEffect(nullptr, Card::Words::NoMemory);

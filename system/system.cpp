@@ -1,8 +1,9 @@
 #include "system.h"
-#include "../audio/codec/es8156.h"
+#include "../hooks/hooks.h"
 #include "internal/hooks.h"
 #include "internal/key_task.h"
 #include "internal/nvs_access.h"
+#include "../board/home_pin.h"
 #include "../board/pins.h"
 
 #include <driver/i2c_master.h>
@@ -34,30 +35,19 @@ bool InitializeI2CBus()
     return i2c_new_master_bus(&busConfig, &i2cBus) == ESP_OK;
 }
 
-bool ConfigureHomeButton()
-{
-    gpio_config_t config = {};
-    config.pin_bit_mask = 1ULL << Pins::kHomeButton;
-    config.mode = GPIO_MODE_INPUT;
-    config.pull_up_en = GPIO_PULLUP_ENABLE;
-    config.pull_down_en = GPIO_PULLDOWN_DISABLE;
-    config.intr_type = GPIO_INTR_DISABLE;
-    return gpio_config(&config) == ESP_OK;
-}
-
 }  // namespace
 
 bool Init()
 {
-    return InitializeI2CBus() && ConfigureHomeButton();
+    return InitializeI2CBus() && Board::ConfigureHomePin();
 }
 
 void EnterDeepSleep()
 {
     if (i2cBus == nullptr) return;
-    // ESP-IDF deletes a bus only with no device on it: the HAL's codec goes first. Until then the handle
-    // stays, so a bus that could not be deleted is not lost.
-    Audio::Codec::ES8156::Release();
+    // ESP-IDF deletes a bus only with no device on it: the devices on it go first (the HAL's codec registers
+    // for this). Until then the handle stays, so a bus that could not be deleted is not lost.
+    Hooks::Emit(Hooks::Event::BeforeDeepSleep);
     if (i2c_del_master_bus(i2cBus) == ESP_OK) i2cBus = nullptr;
 }
 
@@ -108,7 +98,7 @@ void InjectHome(bool down)
 
 void RestoreHomeButton()
 {
-    (void)ConfigureHomeButton();
+    (void)Board::ConfigureHomePin();
 }
 
 void HoldHomeButton(bool held)
@@ -121,11 +111,6 @@ void SetHomeForSystem(bool system)
     homeForSystem.store(system);
 }
 
-void SetUsbStop(void (*stop)())
-{
-    usbStop.store(stop);
-}
-
 void StopUsb()
 {
     if (auto stop = usbStop.exchange(nullptr)) stop();
@@ -134,6 +119,23 @@ void StopUsb()
 }  // namespace detail
 
 }  // namespace CardenzaHAL::System
+
+// hooks/hooks.h's USB stop: kept here, run once by StopUsb.
+void CardenzaHAL::Hooks::SetUsbStop(UsbStop stop)
+{
+    System::usbStop.store(stop);
+}
+
+// hooks/hooks.h's side key from a computer (the development channel's KEYS).
+void CardenzaHAL::Hooks::InjectHome(bool down)
+{
+    System::detail::InjectHome(down);
+}
+
+bool CardenzaHAL::Hooks::HomeDown()
+{
+    return System::detail::HomeButtonRaw();
+}
 
 namespace CardenzaHAL::System::detail {
 

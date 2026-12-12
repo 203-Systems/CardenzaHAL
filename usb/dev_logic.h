@@ -43,6 +43,9 @@ enum Op : uint8_t {
     kCancel = 0x7F,
 };
 
+// KEYS' and STATUS's number for HOME (the side key); the matrix's keys are 1..56.
+constexpr int kHomeKey = 57;
+
 // 3: the settings (kSettings ...). 4: the serial port and WebUSB carry the channel too, INFO is answered also
 // without the development channel, and says how the board shows up on USB. HELLO answers it.
 constexpr int kProtocol = 4;
@@ -299,6 +302,8 @@ class Json {
     }
     Json& Bool(bool value) { Comma(); Raw(value ? "true" : "false", value ? 4 : 5); return *this; }
     Json& Null() { Comma(); Raw("null", 4); return *this; }
+    // A value already written as JSON (a literal: nothing is checked or escaped).
+    Json& Value(const char* json) { Comma(); Raw(json, std::strlen(json)); return *this; }
     bool Ok() const { return ok_; }
 
   private:

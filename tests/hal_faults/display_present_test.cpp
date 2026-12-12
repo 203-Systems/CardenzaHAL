@@ -14,6 +14,7 @@
 
 namespace {
 namespace Display = CardenzaHAL::Display;
+namespace Hooks = CardenzaHAL::Hooks;
 using Frame = std::array<std::uint16_t, Display::WIDTH * Display::HEIGHT>;
 
 void Require(bool ok, const char* message)
@@ -216,7 +217,7 @@ void Overlay(bool memory)
             Fake::transferredPixels - before == whole, "the firmware's first frame after the overlay was not whole");
 }
 
-// The screen stream's hook (display/internal/stream.h): every framebuffer Present* hands it the frame and the
+// The screen stream's hook (display/internal/stream.h, hooks/hooks.h's present tap): every framebuffer Present* hands it the frame and the
 // regions presented (PresentChanged's own, the whole screen while the system menu holds the frames); nothing
 // once it is taken away, and no regions for an unchanged Present.
 struct HookCall {
@@ -254,7 +255,7 @@ void Hook()
                 hookCalls.back().regions[0].width == Display::WIDTH && hookCalls.back().regions[0].height == Display::HEIGHT,
             "a held frame did not reach the hook whole");
     Display::detail::EndOverlay();
-    Display::detail::SetPresentHook(nullptr);
+    Hooks::SetPresentTap(nullptr);  // the same tap (hooks/hooks.h) as SetPresentHook's
     const std::size_t after = hookCalls.size();
     Require(Display::Present(frame.data()) && Display::PresentChanged(frame.data()) && hookCalls.size() == after,
             "the hook was called after it was taken away");

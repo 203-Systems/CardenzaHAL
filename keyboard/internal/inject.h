@@ -5,8 +5,9 @@
 
 #include "../layout.h"
 
-// Keys pressed from a computer (the development channel, usb/dev.cpp): the firmware's updateKeyList and the
-// system menu see them on top of the real ones. Internal to the HAL.
+// Keys pressed from a computer (the development channel's KEYS): the firmware's updateKeyList and the system menu
+// see them on top of the real ones. Internal to the keyboard: other modules use hooks/hooks.h's calls (InjectKey,
+// ReleaseInjectedKeys, InjectedKeys), which forward to these.
 namespace CardenzaHAL::Keyboard::detail {
 
     // A key number (1..56, y * 14 + x + 1) as the scan has it: row 0..7 and the input column's bit.

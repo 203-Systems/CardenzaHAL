@@ -180,6 +180,11 @@ void JsonTests()
     Json<decltype(sink)> sized(sink);
     sized.Array().Str("abcdef", 3).End(']');
     assert(text == "[\"abc\"]");
+    // A value already in JSON, between the others.
+    text.clear();
+    Json<decltype(sink)> literal(sink);
+    literal.Object().Key("a").Value("{\"b\":[]}").Key("c").Value("null").End();
+    assert(text == "{\"a\":{\"b\":[]},\"c\":null}");
 }
 
 void KeyTests()

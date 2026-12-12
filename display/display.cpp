@@ -7,6 +7,7 @@
 #include "internal/stream.h"
 #include "internal/system_brightness.h"
 #include "../board/pins.h"
+#include "system/settings_appliers.h"
 
 #include <algorithm>
 #include <atomic>
@@ -429,11 +430,35 @@ uint32_t MicrosSince(int64_t start)
     return elapsed > 0 ? static_cast<uint32_t>(elapsed) : 0;
 }
 
+// The board's screen brightness (system/settings.h), displayLock held.
+void SetSystemBrightnessHeld(int percent)
+{
+    systemPercent = std::clamp(percent, 0, 100);
+    firmwareOwns = false;
+    if (firstFramePresented) (void)ApplyDuty(ShownDuty(brightness));
+}
+
+// Its applier (system/settings_appliers.h). The first value comes as the display starts, which the HAL's own
+// paths do with displayLock held (a Present before Init): then it is set under that hold.
+void ApplyBoardBrightness(int percent)
+{
+    const TaskHandle_t self = xTaskGetCurrentTaskHandle();
+    if (self != nullptr && lockHolder.load() == self)
+    {
+        SetSystemBrightnessHeld(percent);
+        return;
+    }
+    detail::SetSystemBrightness(percent);
+}
+
 }  // namespace
 
 bool Init()
 {
     if (displayInitialized) return true;
+    // Before the panel's first frame: once CardenzaHAL::Init read the board's settings, the backlight comes up at
+    // the board's brightness.
+    Settings::OnChange(Settings::Id::ScreenBrightness, ApplyBoardBrightness);
     if (!startupPolicySelected)
     {
         // Launcher boots applications through a software restart. Preserve the
@@ -966,11 +991,6 @@ bool CaptureValid()
     return captureFrame != nullptr && captureValid;
 }
 
-void SetPresentHook(PresentHook hook)
-{
-    DisplayLock lock;
-    presentHook = hook;
-}
 
 void RequestSnapshot(uint16_t* frame)
 {
@@ -1049,9 +1069,7 @@ int FirmwareBacklightDuty()
 void SetSystemBrightness(int percent)
 {
     DisplayLock lock;
-    systemPercent = std::clamp(percent, 0, 100);
-    firmwareOwns = false;
-    if (firstFramePresented) (void)ApplyDuty(ShownDuty(brightness));
+    SetSystemBrightnessHeld(percent);
 }
 
 void EndOverlay()
@@ -1083,3 +1101,37 @@ bool SleepPanel()
 }
 
 }  // namespace CardenzaHAL::Display::detail
+
+// hooks/hooks.h's present tap: kept under the display's lock, where Present* reads it, so a tap set (or cleared)
+// is never running any more once this returns.
+void CardenzaHAL::Hooks::SetPresentTap(PresentTap tap)
+{
+    Display::DisplayLock lock;
+    Display::presentHook = tap;
+}
+
+// hooks/hooks.h's look at the firmware's screen (display/internal/snapshot.h, display/internal/overlay.h).
+bool CardenzaHAL::Hooks::DisplayReady()
+{
+    return Display::detail::Ready();
+}
+
+void CardenzaHAL::Hooks::RequestFrame(uint16_t* frame)
+{
+    Display::detail::RequestSnapshot(frame);
+}
+
+bool CardenzaHAL::Hooks::FrameTaken()
+{
+    return Display::detail::SnapshotTaken();
+}
+
+const uint16_t* CardenzaHAL::Hooks::LastFrame()
+{
+    return Display::detail::LastFramebuffer();
+}
+
+const uint16_t* CardenzaHAL::Hooks::PanelDraws()
+{
+    return Display::detail::PanelDrawsCopy();
+}

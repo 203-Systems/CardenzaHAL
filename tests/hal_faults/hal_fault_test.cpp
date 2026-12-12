@@ -3,6 +3,10 @@
 #include "audio/codec/es8156.h"
 #include "audio/internal/codec_volume.h"
 #include "audio/internal/duck.h"
+#include "hooks/hooks.h"
+#include "system/internal/settings_hooks.h"
+#include "system/settings_appliers.h"
+#include "system/settings_logic.h"
 #include "storage/internal/lend.h"
 #include "storage/internal/space.h"
 
@@ -224,6 +228,10 @@ void CodecRelease()
   ES8156::Release();
   Require(Fake::i2cDevices == 0, "a second Release removed a device that was not there");
   Require(ES8156::Init() && ES8156::IsEnabled() && Fake::i2cDevices == 1, "Init did not bind the codec again after Release");
+  // System::EnterDeepSleep emits BeforeDeepSleep, which the codec registered for when it bound (once).
+  CardenzaHAL::Hooks::Emit(CardenzaHAL::Hooks::Event::BeforeDeepSleep);
+  Require(Fake::i2cDevices == 0 && !ES8156::IsEnabled(), "BeforeDeepSleep left the codec on the bus");
+  Require(ES8156::Init() && Fake::i2cDevices == 1, "Init did not bind the codec again after the deep sleep's release");
 }
 
 // One output level whichever way it is set (the board's volume setting and volume-check set the register, a firmware
@@ -288,6 +296,37 @@ void CodecRegister()
   Require(Fake::registers[0x14] == 60, "the output did not come back after the flash write");
 }
 
+// The board's settings reach the drivers through what each registered at its start (system/settings_appliers.h):
+// the volume as the codec's register, the fade around a flash write before anything else and the way back up last,
+// and an applier registered after the settings were read starts at them.
+int g_seenRegister = -1, g_seenLanguage = -1;
+void ObserveFlashGuard(bool) { g_seenRegister = Fake::registers[0x14]; }
+void ObserveLanguage(int value) { g_seenLanguage = value; }
+void ObserveLanguageToo(int value) { g_seenLanguage = value + 100; }
+
+void SettingsAppliers()
+{
+  using namespace CardenzaHAL;
+  namespace S = Settings;
+  Require(Audio::Init() && Audio::IsCodecReady(), "the codec did not start");
+  S::detail::Apply(S::Id::Volume, 43);
+  const int level43 = S::detail::VolumeRegister(43);
+  Require(Audio::detail::VolumeRegister() == level43 && Fake::registers[0x14] == level43, "the volume's applier did not set the codec");
+  Require(S::OnFlashWrite(ObserveFlashGuard, 5) && S::OnFlashWrite(ObserveFlashGuard, 5), "a flash guard was refused");
+  S::detail::GuardFlashWrite(true);
+  Require(Fake::registers[0x14] == 0 && g_seenRegister == 0, "the codec was not faded out before the other guards");
+  S::detail::GuardFlashWrite(false);
+  Require(Fake::registers[0x14] == level43 && g_seenRegister == 0, "the codec came back up before the other guards were done");
+  // Before the settings were read an applier waits for a change; after, a new one starts at the current value.
+  S::OnChange(S::Id::Language, ObserveLanguage);
+  Require(g_seenLanguage == -1, "an applier was called before the settings were read");
+  S::detail::AppliersLive(1u << static_cast<int>(S::Id::Language));
+  S::OnChange(S::Id::Language, ObserveLanguage);
+  Require(g_seenLanguage == -1, "registering the same applier again applied it again");
+  S::OnChange(S::Id::Language, ObserveLanguageToo);
+  Require(g_seenLanguage == S::Get(S::Id::Language) + 100, "a new applier did not start at the value read");
+}
+
 void InitStopFailure()
 {
   Fake::fail = "speaker_disable";
@@ -314,6 +353,7 @@ int main(int argc, char** argv)
       else if (fault == "stop") InitStopFailure();
       else if (fault == "release") CodecRelease();
       else if (fault == "register") CodecRegister();
+      else if (fault == "settings") SettingsAppliers();
       else Codec(fault == "state");
     }
     else if (module == "storage") Storage(fault == "unmount");

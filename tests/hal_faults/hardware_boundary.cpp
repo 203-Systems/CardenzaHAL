@@ -2,18 +2,19 @@
 #include "system/system.h"
 #include "keyboard/internal/keyboard_hardware.h"
 #include "system/internal/settings_hooks.h"
+#include "system/settings_logic.h"
 
 namespace CardenzaHAL::System {
 bool Init() { return !Fake::Bad("system"); }
 i2c_master_bus_handle_t GetI2CBus() { return reinterpret_cast<void*>(1); }
 bool GetFuncButton() { return false; }
 void EnterDeepSleep() {}
-namespace detail {
-void RestoreHomeButton() { ++Fake::funcButtonRestores; }
-}
 }
 // The board's settings (system/settings.cpp reads the NVS partition, which these fakes do not have): their
-// defaults, nothing written.
+// defaults, nothing written. The drivers' appliers are the real ones (system/settings_appliers.cpp).
+namespace CardenzaHAL::Settings {
+int Get(Id id) { return detail::Defaults()[detail::Index(id)]; }
+}
 namespace CardenzaHAL::Settings::detail {
 void Load() {}
 void ApplyAfterInit() {}

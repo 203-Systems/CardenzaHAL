@@ -2,6 +2,9 @@
 // writing anything, applied to the codec, the backlight and the key lights, and written back by a task of
 // the HAL's own when they have rested (system/settings_logic.h WritePlan).
 //
+// Applying: through what the drivers registered (system/settings_appliers.h): the codec's level (audio), the
+// backlight (display), the key lights' master level (keyboard); this file includes none of them.
+//
 // Reading: the partition through the cache (esp_partition_mmap), page by page with the system menu's NVS
 // reader (system/menu/logic.h), as the Launcher's values have always been read here: no nvs_flash_init at
 // the start (it may repair and write), nothing in RAM afterwards.
@@ -11,7 +14,8 @@
 // keys that changed set and committed, the partition closed again if it was opened here. A flash write
 // stalls both cores' caches for as long as it lasts (a page erase is tens of milliseconds): the speaker is
 // faded out first (the codec's volume, Audio::detail::Duck) and the key lights held dark (their scan
-// interrupt is not in IRAM and would leave one row lit), and both come back after.
+// interrupt is not in IRAM and would leave one row lit), and both come back after: the flash guards audio and
+// the keyboard registered (system/settings_appliers.h).
 #include "system/settings.h"
 
 #include <algorithm>
@@ -29,12 +33,6 @@
 #include <nvs.h>
 #include <nvs_flash.h>
 
-#include "audio/audio.h"
-#include "audio/internal/codec_volume.h"
-#include "audio/internal/duck.h"
-#include "display/internal/system_brightness.h"
-#include "keyboard/internal/flash_guard.h"
-#include "keyboard/keyboard.h"
 #include "system/internal/nvs_access.h"
 #include "system/internal/settings_hooks.h"
 #include "system/menu.h"
@@ -133,20 +131,14 @@ detail::Loaded ReadFlash()
 
 // ---- Applying --------------------------------------------------------------------------------------------
 
+// The driver's applier (system/settings_appliers.h): Volume the codec's level register (audio), ScreenBrightness
+// the backlight (display), KeyBrightness the key lights' master level (keyboard). The others have none: VolumeLimit
+// acts through Volume, Language is read by the menu (and a firmware, through Get), the USB device reads
+// WebUsbLanding and WebUsbSeen the next time a computer reads its descriptors, the screenshots' uploads read
+// ScreenshotUpload.
 void ApplyOne(Id id, int value)
 {
-    switch (id)
-    {
-        // The level's register itself (system/settings_logic.h kVolumeRegisters), not a percent.
-        case Id::Volume: (void)Audio::detail::SetVolumeRegister(detail::VolumeRegister(value)); break;
-        case Id::VolumeLimit: break;  // through Volume
-        case Id::ScreenBrightness: Display::detail::SetSystemBrightness(value); break;
-        case Id::KeyBrightness: Keyboard::setLEDGlobalBrightness(static_cast<uint8_t>(value)); break;
-        case Id::Language: break;  // the menu's words; the firmware's own, through Get
-        case Id::WebUsbLanding:
-        case Id::WebUsbSeen: break;  // the USB device's descriptors, the next time a computer reads them
-        case Id::ScreenshotUpload: break;  // read by the screenshots' uploads (screenshot/screenshot.cpp)
-    }
+    detail::Apply(id, value);
 }
 
 // Applies and tells the listener what `changed` (a bit per id) holds, outside the lock.
@@ -160,6 +152,7 @@ void Changed(uint32_t changed, const Values& values)
         listener = g_listener;
         context = g_listenerContext;
     }
+    detail::AppliersLive(changed);
     for (int i = 0; i < kCount; ++i)
         if ((changed >> i) & 1) ApplyOne(detail::IdAt(i), values[i]);
     if (listener == nullptr) return;
@@ -216,13 +209,11 @@ uint32_t WriteFlash(uint32_t dirty, const Values& values)
     if (nvs_get_stats(kNvsLabel, &stats) == ESP_ERR_NVS_NOT_INITIALIZED)
     {
         // Opening reads every page (and may repair one): quiet too.
-        Audio::detail::Duck(true);
-        Keyboard::detail::HoldLightsDark(true);
+        detail::GuardFlashWrite(true);
         const esp_err_t err = nvs_flash_init_partition(kNvsLabel);
         if (err != ESP_OK)
         {
-            Keyboard::detail::HoldLightsDark(false);
-            Audio::detail::Duck(false);
+            detail::GuardFlashWrite(false);
             // ESP_ERR_NVS_NO_FREE_PAGES / NEW_VERSION_FOUND: only an erase would open it; that is the Launcher's.
             ESP_LOGE(kTag, "settings: NVS cannot be opened for writing (%s): kept for this run only", esp_err_to_name(err));
             g_unwritable = true;
@@ -231,16 +222,12 @@ uint32_t WriteFlash(uint32_t dirty, const Values& values)
         opened = true;
     }
     else
-    {
-        Audio::detail::Duck(true);
-        Keyboard::detail::HoldLightsDark(true);
-    }
+        detail::GuardFlashWrite(true);
     const int64_t start = esp_timer_get_time();
     uint32_t written = WriteNamespace(detail::kNamespace, dirty, values);
     written |= WriteNamespace(detail::kLauncherNamespace, dirty, values);
     if (opened) nvs_flash_deinit_partition(kNvsLabel);
-    Keyboard::detail::HoldLightsDark(false);
-    Audio::detail::Duck(false);
+    detail::GuardFlashWrite(false);
     ESP_LOGI(kTag, "settings: written in %lld ms", static_cast<long long>((esp_timer_get_time() - start) / 1000));
     return written;
 }
@@ -411,9 +398,12 @@ void Load()
         g_values = read.values;
         g_plan.Loaded(read.values, read.found);
     }
-    // Before Audio::Init this only keeps the register: the codec starts at it.
-    (void)Audio::detail::SetVolumeRegister(VolumeRegister(read.values[Index(Id::Volume)]));
-    Display::detail::SetSystemBrightness(read.values[Index(Id::ScreenBrightness)]);
+    // From now on a driver that registers its applier starts at the value read (Audio::Init: the codec starts at
+    // the board's volume). One registered already (a driver started before CardenzaHAL::Init) gets the volume
+    // and the backlight now, as before the drivers start.
+    AppliersLive((1u << kCount) - 1);
+    Apply(Id::Volume, read.values[Index(Id::Volume)]);
+    Apply(Id::ScreenBrightness, read.values[Index(Id::ScreenBrightness)]);
     (void)esp_register_shutdown_handler(OnShutdown);
     char db[12];
     VolumeDbText(read.values[Index(Id::Volume)], db, sizeof(db));
@@ -429,9 +419,9 @@ void ApplyAfterInit()
         std::lock_guard<std::mutex> lock(g_mutex);
         values = g_values;
     }
-    (void)Audio::detail::SetVolumeRegister(VolumeRegister(values[Index(Id::Volume)]));
-    Display::detail::SetSystemBrightness(values[Index(Id::ScreenBrightness)]);
-    Keyboard::setLEDGlobalBrightness(static_cast<uint8_t>(values[Index(Id::KeyBrightness)]));
+    Apply(Id::Volume, values[Index(Id::Volume)]);
+    Apply(Id::ScreenBrightness, values[Index(Id::ScreenBrightness)]);
+    Apply(Id::KeyBrightness, values[Index(Id::KeyBrightness)]);
 }
 
 void MenuClosed()

@@ -1,6 +1,7 @@
 #pragma once
 
-// The key lights through a flash write (system/settings.cpp). Internal to the HAL.
+// The key lights through a flash write: the board settings' flash guard Keyboard::init registers
+// (system/settings_appliers.h). Internal to the HAL.
 namespace CardenzaHAL::Keyboard::detail {
 
     // true: every key light off from the scan's next step on (the keys are still read), and so through a

@@ -137,10 +137,36 @@ int VolumeHalfDb(int level)
     return static_cast<int>(VolumeRegister(level)) - kCodecUnityRegister;
 }
 
+}  // namespace CardenzaHAL::Settings::detail
+
+// The public ones (system/settings.h), the same as detail's names.
+namespace CardenzaHAL::Settings {
+
 float VolumeDb(int level)
 {
-    return 0.5f * static_cast<float>(VolumeHalfDb(level));
+    return 0.5f * static_cast<float>(detail::VolumeHalfDb(level));
 }
+
+float VolumeGain(int level)
+{
+    if (level <= 0) return 0.0f;
+    return std::pow(10.0f, VolumeDb(level) / 20.0f);
+}
+
+int LegacyVolumeFromLevel(int level)
+{
+    if (level <= 0) return 0;
+    const float db = VolumeDb(level);
+    int best = 1;
+    for (int percent = 2; percent <= detail::kLegacyVolumeMax; ++percent)
+        if (std::fabs(detail::LegacyVolumeDb(percent) - db) < std::fabs(detail::LegacyVolumeDb(best) - db))
+            best = percent;
+    return best;
+}
+
+}  // namespace CardenzaHAL::Settings
+
+namespace CardenzaHAL::Settings::detail {
 
 void VolumeDbText(int level, char* out, std::size_t size)
 {
@@ -149,12 +175,6 @@ void VolumeDbText(int level, char* out, std::size_t size)
     if (half == 0) std::snprintf(out, size, "0 dB");
     else if (half % 2 == 0) std::snprintf(out, size, "-%d dB", half / 2);
     else std::snprintf(out, size, "-%d.5 dB", half / 2);
-}
-
-float VolumeGain(int level)
-{
-    if (level <= 0) return 0.0f;
-    return std::pow(10.0f, VolumeDb(level) / 20.0f);
 }
 
 int VolumeLevelForDb(float db)
@@ -170,16 +190,6 @@ float LegacyVolumeDb(int percent)
     percent = std::clamp(percent, 0, kLegacyVolumeMax);
     if (percent == 0) return -INFINITY;
     return -60.0f * std::pow(1.0f - static_cast<float>(percent) / 100.0f, 1.5f);
-}
-
-int LegacyVolumeFromLevel(int level)
-{
-    if (level <= 0) return 0;
-    const float db = VolumeDb(level);
-    int best = 1;
-    for (int percent = 2; percent <= kLegacyVolumeMax; ++percent)
-        if (std::fabs(LegacyVolumeDb(percent) - db) < std::fabs(LegacyVolumeDb(best) - db)) best = percent;
-    return best;
 }
 
 int VolumeLevelFromLegacy(int percent)

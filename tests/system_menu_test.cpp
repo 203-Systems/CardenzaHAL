@@ -9,20 +9,27 @@
 
 #include <algorithm>
 #include <cmath>
+#include <type_traits>
 
 #include "display/changed_regions.h"
 #include "system/menu/frame.h"
-#include "system/menu/launcher/i18n.h"
-#include "system/menu/launcher/motion.h"
-#include "system/menu/launcher/ui_layout.h"
 #include "system/menu/logic.h"
+#include "ui/launcher/i18n.h"
+#include "ui/launcher/motion.h"
+#include "ui/launcher/ui_layout.h"
+// The paths the drawing code and the words had before ui/: they forward there for a release.
+#include "system/menu/launcher/lcd.h"
+#include "system/menu/words.inc"
 
 using namespace CardenzaHAL::SystemMenu::detail;
-using CardenzaHAL::SystemMenu::launcher::ListSlide;
-namespace launcher = CardenzaHAL::SystemMenu::launcher;
+using CardenzaHAL::UI::launcher::ListSlide;
+namespace launcher = CardenzaHAL::UI::launcher;
 namespace Display = CardenzaHAL::Display;
 
-uint32_t CardenzaHAL::SystemMenu::launcher::launcherMillis() { return 0; }
+static_assert(std::is_same_v<CardenzaHAL::SystemMenu::launcher::Lcd, CardenzaHAL::UI::launcher::Lcd>);
+static_assert(CardenzaHAL::SystemMenu::detail::kShotSaved == CardenzaHAL::UI::words::kShotSaved);
+
+uint32_t CardenzaHAL::UI::launcher::launcherMillis() { return 0; }
 
 #include "system_menu_frames.inc"
 

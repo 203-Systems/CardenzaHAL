@@ -44,6 +44,7 @@ function(cardenza_web_hal_sources out_var)
         ${CARDENZA_WEB_HAL_DIR}/audio/audio.cpp
         ${CARDENZA_WEB_HAL_DIR}/audio/codec/es8156.cpp
         ${CARDENZA_WEB_HAL_DIR}/display/display.cpp
+        ${CARDENZA_WEB_HAL_DIR}/hooks/hooks.cpp
         ${CARDENZA_WEB_HAL_DIR}/ir/ir.cpp
         ${CARDENZA_WEB_HAL_DIR}/mic/mic.cpp
         ${CARDENZA_WEB_HAL_DIR}/storage/app_dir.cpp
@@ -55,6 +56,7 @@ function(cardenza_web_hal_sources out_var)
         ${CARDENZA_WEB_HAL_DIR}/storage/save_slots.cpp
         ${CARDENZA_WEB_HAL_DIR}/storage/settings_file.cpp
         ${CARDENZA_WEB_HAL_DIR}/storage/storage.cpp
+        ${CARDENZA_WEB_HAL_DIR}/system/settings_appliers.cpp
         ${CARDENZA_WEB_HAL_DIR}/system/settings_logic.cpp
         ${CARDENZA_WEB_HAL_DIR}/system/system.cpp
         ${CARDENZA_WEB_HAL_DIR}/sample/file_source.cpp

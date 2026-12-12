@@ -27,7 +27,9 @@ if(NOT WIN32)
         ${web_dir}/src/esp/esp_timer.cpp
         host_stubs.cpp)
     add_executable(CardenzaWebKernelTests kernel_test.cpp ${kernel_sources})
-    add_executable(CardenzaWebKeyboardTests keyboard_test.cpp ${web_dir}/hal/keyboard.cpp ${kernel_sources})
+    # The keyboard registers its key light level with the board's settings (system/settings_appliers.h).
+    add_executable(CardenzaWebKeyboardTests keyboard_test.cpp ${web_dir}/hal/keyboard.cpp ${web_dir}/hal/settings.cpp
+        ${hal_root}/system/settings_appliers.cpp ${hal_root}/system/settings_logic.cpp ${kernel_sources})
     foreach(test CardenzaWebKernelTests CardenzaWebKeyboardTests)
         target_include_directories(${test} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${web_dir}/include ${hal_root})
         target_compile_definitions(${test} PRIVATE CARDENZA_WEB_HAL_SOURCE=1)

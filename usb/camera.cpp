@@ -2,7 +2,7 @@
 // recording and streaming tutorials. Protocol: docs/screen-stream.md; pure parts: usb/camera_logic.h.
 //
 // Three places:
-// - The firmware's Present* (display/internal/stream.h, the display's lock held): the rows it presented are
+// - The firmware's Present* (hooks/hooks.h's present tap, the display's lock held): the rows it presented are
 //   compared with the shadow, a copy of the screen as last captured, and the 8-pixel segments that differ are
 //   copied there and marked dirty. Only while a computer reads the stream: otherwise the hook is not set.
 // - The stream's task (priority 1, made when a computer starts the stream, gone when it stops): when something is
@@ -25,8 +25,8 @@
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 
-#include "display/internal/snapshot.h"
-#include "display/internal/stream.h"
+#include "display/region.h"
+#include "hooks/hooks.h"
 #include "usb/camera_logic.h"
 #include "usb/internal/camera.h"
 #include "usb/internal/dev.h"
@@ -223,7 +223,7 @@ void Stream()
     g_dirty->Clear();
     xSemaphoreGive(g_lock);
     g_stalled.store(false);
-    Display::detail::SetPresentHook(OnPresent);
+    Hooks::SetPresentTap(OnPresent);
     const int64_t started = esp_timer_get_time();
     ESP_LOGI(kTag, "a computer reads the screen stream");
     while (g_wanted.load() && g_endpointOpen.load())
@@ -238,7 +238,7 @@ void Stream()
             if (!g_stalled.load() && now - g_sentAtUs.load() > kStallUs)
             {
                 g_stalled.store(true);
-                Display::detail::SetPresentHook(nullptr);
+                Hooks::SetPresentTap(nullptr);
                 ESP_LOGW(kTag, "the computer stopped reading the screen stream: paused");
             }
             continue;
@@ -249,7 +249,7 @@ void Stream()
             g_captureAll = true;
             g_keyPending = true;
             xSemaphoreGive(g_lock);
-            Display::detail::SetPresentHook(OnPresent);
+            Hooks::SetPresentTap(OnPresent);
         }
         if (g_keyRequested.exchange(false))
         {
@@ -259,7 +259,7 @@ void Stream()
         }
         // A firmware that presents nothing now (a still screen): the frame it last presented.
         if (!g_haveFrame && now - started > kFirstFrameWaitUs)
-            if (const uint16_t* last = Display::detail::LastFramebuffer())
+            if (const uint16_t* last = Hooks::LastFrame())
             {
                 xSemaphoreTake(g_lock, portMAX_DELAY);
                 if (!g_haveFrame)
@@ -289,7 +289,7 @@ void Stream()
             vTaskDelay(pdMS_TO_TICKS(20));
         }
     }
-    Display::detail::SetPresentHook(nullptr);
+    Hooks::SetPresentTap(nullptr);
     ESP_LOGI(kTag, "screen stream stopped");
 }
 
