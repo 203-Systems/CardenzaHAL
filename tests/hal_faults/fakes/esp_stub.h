@@ -408,6 +408,14 @@ inline int esp_vfs_fat_sdmmc_mount(const char*, const sdmmc_host_t*, const sdmmc
 }
 inline int esp_vfs_fat_sdcard_unmount(const char*, sdmmc_card_t* card) { ++Fake::unmounts; delete card; return Fake::Result("unmount"); }
 inline int sdmmc_get_status(sdmmc_card_t*) { ++Fake::statusChecks; return Fake::cardResponds ? ESP_OK : ESP_FAIL; }
+namespace Fake {
+inline int freeCounts = 0;                         // esp_vfs_fat_info calls (Storage::FreeBytes counts)
+inline std::uint64_t cardFreeBytes = 300 * 1024;   // what it says is free
+}
+inline int esp_vfs_fat_info(const char*, std::uint64_t* total, std::uint64_t* free) {
+  ++Fake::freeCounts; if (Fake::Bad("free")) return ESP_FAIL;
+  *total = 1024 * 512; *free = Fake::cardFreeBytes; return ESP_OK;
+}
 
 using rmt_channel_handle_t = int*; using rmt_encoder_handle_t = int*;
 constexpr int RMT_CLK_SRC_DEFAULT = 0;

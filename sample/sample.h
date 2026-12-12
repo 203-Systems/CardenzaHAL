@@ -37,9 +37,10 @@ namespace CardenzaHAL::Sample {
     // The stream owns the file until it is closed: one of the 5 files the HAL lets be open on the card at once
     // (storage/storage.cpp), so a firmware streams a few files, not dozens.
     Error Open(const char* path, Stream& stream, const StreamOptions& options = {});
-    // `from` as a PCM16 WAV at `to`: written to `to` + ".tmp", synced, then renamed over `to` (a file there is replaced
-    // only once the new one is whole; the .tmp is removed after a failure or a cancel, and kept if the rename itself
-    // fails after the old file went). `from` may be `to`.
+    // `from` as a PCM16 WAV at `to`, replaced whole as storage/files.h's AtomicWriter does it: written to `to` + ".tmp",
+    // synced, then put in place (a file there is replaced only once the new one is whole, and the power going at any
+    // moment leaves the old file or the new one; the .tmp is removed after a failure or a cancel). `from` may be `to`.
+    // A write to the card that fails was already reported (Storage::CheckAfterIoError).
     Error Transcode(const char* from, const char* to, const TranscodeOptions& options = {}, TranscodeResult* result = nullptr);
 
 }  // namespace CardenzaHAL::Sample

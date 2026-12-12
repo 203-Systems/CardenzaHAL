@@ -16,6 +16,7 @@ add_library(CardenzaHalFaultSources STATIC
   ${hal_root}/cardenzaHAL.cpp
   ${hal_root}/audio/audio.cpp ${hal_root}/audio/codec/es8156.cpp
   ${hal_root}/display/display.cpp ${hal_root}/storage/storage.cpp
+  ${hal_root}/storage/free_space.cpp ${hal_root}/storage/io_queue_host.cpp
   ${hal_root}/ir/ir.cpp ${hal_root}/mic/mic.cpp ${hal_root}/system/settings_logic.cpp
   ${hal_root}/system/crash_loop.cpp
   ${hal_root}/keyboard/keyboard.cpp
@@ -45,6 +46,10 @@ endforeach()
 foreach(fault normal unmount)
   add_test(NAME HalStorage_${fault} COMMAND CardenzaHalFaultTests storage ${fault})
   add_test(NAME HalStorageLend_${fault} COMMAND CardenzaHalFaultTests storage_lend ${fault})
+endforeach()
+# Storage::FreeBytes: counted on the card's task (inline here), adjusted by the library, forgotten on unmount.
+foreach(fault normal free)
+  add_test(NAME HalStorageFree_${fault} COMMAND CardenzaHalFaultTests storage_free ${fault})
 endforeach()
 add_test(NAME HalInfraredNec COMMAND CardenzaHalFaultTests ir normal)
 add_test(NAME HalCodecInitOwnership COMMAND CardenzaHalFaultTests codec ownership)

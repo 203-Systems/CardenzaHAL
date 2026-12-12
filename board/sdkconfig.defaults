@@ -40,6 +40,9 @@ CONFIG_SPIRAM_IGNORE_NOTFOUND=y
 CONFIG_FATFS_SECTOR_512=y
 CONFIG_WL_SECTOR_SIZE_512=y
 CONFIG_FATFS_LFN_HEAP=y
+# FAT's open-file lock: renaming or removing a file that is open fails (EACCES) instead of freeing clusters a
+# reader still uses. 12 entries (the mount's 5 files and the folders open while walking them): about 200 bytes.
+CONFIG_FATFS_FS_LOCK=12
 # The partition table is the firmware's to name, with its own path to the HAL (board/partitions.csv:
 # the default, safe beside the 203 Launcher):
 #   CONFIG_PARTITION_TABLE_CUSTOM=y

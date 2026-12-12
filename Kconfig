@@ -103,6 +103,29 @@ menu "CardenzaHAL"
 
     endmenu
 
+    menu "Storage"
+        # The SD card's file library (storage/files.h, settings_file.h, save_slots.h, docs/SD-CARD.md) and its task.
+
+        config CARDENZA_HAL_STORAGE_IO_STACK
+            int "Card task's stack (bytes)"
+            range 3072 16384
+            default 5120
+            help
+                The card's task (storage/io_queue.h) does card work nobody waits for: settings files written a
+                second after their last change, the free space counted, what a firmware posts to it. It is made at
+                the first such work and ends 10 s after the last, giving its stack back. 5120 bytes is what a
+                settings write takes with room to spare; a firmware that posts deeper work raises it.
+
+        config CARDENZA_HAL_STORAGE_IO_PRIORITY
+            int "Card task's priority"
+            range 1 10
+            default 2
+            help
+                Below the firmware's UI and audio tasks, so a card that takes seconds to accept a write holds up
+                neither.
+
+    endmenu
+
     menu "USB"
 
         config CARDENZA_HAL_USB_AUTOSTART

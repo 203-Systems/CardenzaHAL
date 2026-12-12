@@ -48,6 +48,12 @@ function(cardenza_web_hal_sources out_var)
         ${CARDENZA_WEB_HAL_DIR}/mic/mic.cpp
         ${CARDENZA_WEB_HAL_DIR}/storage/app_dir.cpp
         ${CARDENZA_WEB_HAL_DIR}/storage/app_dir_logic.cpp
+        ${CARDENZA_WEB_HAL_DIR}/storage/card_esp.cpp
+        ${CARDENZA_WEB_HAL_DIR}/storage/files.cpp
+        ${CARDENZA_WEB_HAL_DIR}/storage/free_space.cpp
+        ${CARDENZA_WEB_HAL_DIR}/storage/io_queue.cpp
+        ${CARDENZA_WEB_HAL_DIR}/storage/save_slots.cpp
+        ${CARDENZA_WEB_HAL_DIR}/storage/settings_file.cpp
         ${CARDENZA_WEB_HAL_DIR}/storage/storage.cpp
         ${CARDENZA_WEB_HAL_DIR}/system/settings_logic.cpp
         ${CARDENZA_WEB_HAL_DIR}/system/system.cpp

@@ -4,6 +4,7 @@
 #include "audio/internal/codec_volume.h"
 #include "audio/internal/duck.h"
 #include "storage/internal/lend.h"
+#include "storage/internal/space.h"
 
 #include <iostream>
 #include <stdexcept>
@@ -143,6 +144,46 @@ void StorageLend(bool unmountFailure)
     Require(Init() && IsMounted(), "the firmware could not mount the card again");
 }
 
+// Storage::FreeBytes: counted by the card's task (inline on a computer), never twice while one is asked, adjusted by
+// what the library writes and frees, unknown again after the card goes (unmount, lend, lost) until counted again.
+void StorageFree(bool countFails)
+{
+  using namespace CardenzaHAL::Storage;
+  Require(Init() && IsMounted(), "initial SD mount failed");
+  Fake::cardFreeBytes = 300 * 1024;
+  if (countFails)
+  {
+    Fake::fail = "free";
+    const int counts = Fake::freeCounts;
+    Require(FreeBytes() == 0 && !FreeBytesKnown() && Fake::freeCounts > counts, "a failed count gave a free space");
+    Fake::fail.clear();
+    Require(FreeBytesKnown() && FreeBytes() == 300 * 1024, "the count was not asked again after it failed");
+    return;
+  }
+  const int counts = Fake::freeCounts;
+  Require(FreeBytes() == 300 * 1024 && FreeBytesKnown(), "free space not counted");
+  Require(FreeBytes() == 300 * 1024 && Fake::freeCounts == counts + 1, "a known free space was counted again");
+  detail::AdjustFreeBytes(100 * 1024);
+  Require(FreeBytes() == 200 * 1024, "a write did not take from the free space");
+  detail::AdjustFreeBytes(-50 * 1024);
+  Require(FreeBytes() == 250 * 1024, "a removal did not give back to the free space");
+  detail::AdjustFreeBytes(1024 * 1024);
+  Require(FreeBytes() == 0, "the free space went below zero");
+  // A minute later the count is taken again (a firmware's own writes outside the library).
+  Fake::now += 61LL * 1000 * 1000;
+  Require(FreeBytes() == 300 * 1024 && Fake::freeCounts == counts + 2, "an old count was not taken again");
+  // Lent: unknown, no count; back: counted again.
+  Require(detail::Lend() && !FreeBytesKnown() && FreeBytes() == 0 && Fake::freeCounts == counts + 2, "a lent card's space was counted");
+  Require(detail::GiveBack() && FreeBytes() == 300 * 1024 && Fake::freeCounts == counts + 3, "the card back was not counted again");
+  // Lost: unknown.
+  Fake::cardResponds = false;
+  Require(!CheckAfterIoError() && !FreeBytesKnown() && FreeBytes() == 0, "a lost card kept its free space");
+  Fake::cardResponds = true;
+  Require(Init() && FreeBytes() == 300 * 1024, "the card mounted again was not counted");
+  RefreshFreeBytes();
+  Require(Fake::freeCounts == counts + 5, "RefreshFreeBytes did not count");
+}
+
 void Infrared()
 {
   Fake::fail = "carrier";
@@ -277,6 +318,7 @@ int main(int argc, char** argv)
     }
     else if (module == "storage") Storage(fault == "unmount");
     else if (module == "storage_lend") StorageLend(fault == "unmount");
+    else if (module == "storage_free") StorageFree(fault == "free");
     else if (module == "ir") Infrared();
     else throw std::runtime_error("unknown module");
     std::cout << module << '/' << fault << " passed\n";
