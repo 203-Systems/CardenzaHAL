@@ -18,6 +18,14 @@ CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 # tunes the timing at its start, so it holds under the Launcher's bootloader as well. Against 80 MHz,
 # code from flash took 10-20% less time.
 CONFIG_ESPTOOLPY_FLASHFREQ_120M=y
+# DC-aware (2026-12-22): the GD25Q128E, the alternative to the W25Q128JV, needs more dummy cycles from
+# 104 MHz (its SR3 DC bits, volatile). ESP-IDF sets them at the app's start only in a DC-aware build;
+# without it the chip runs 120 MHz out of spec. A W25Q128JV is not on ESP-IDF's list: nothing changes on
+# it. On a board with a GD25Q128E the bootloader has to be DC-aware too (the 203 Launcher's boards/cardenza
+# builds since 2026-12-22): it resets the flash at every boot, so a soft restart (esp_restart, a watchdog)
+# never leaves the ROM reading with the wrong dummy. Under an older bootloader such a board does not start
+# again after a soft restart.
+CONFIG_BOOTLOADER_FLASH_DC_AWARE=y
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ=240
 # A millisecond tick: delays and Display::FramePacer periods are whole ticks (at 100 Hz the shortest is 10 ms).
