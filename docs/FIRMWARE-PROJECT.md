@@ -339,6 +339,7 @@ is; keep these:
 | --- | --- |
 | `CONFIG_IDF_TARGET="esp32s3"` | the chip (the checker refuses any other) |
 | `CONFIG_ESPTOOLPY_FLASHMODE_QIO=y`, `CONFIG_ESPTOOLPY_FLASHFREQ_120M=y` | the 203 Launcher's bootloader runs the flash in QIO; build so (DIO code ran ~40% slower) |
+| `CONFIG_BOOTLOADER_FLASH_DC_AWARE=y` | at 120 MHz a GD25Q128E (the alternative flash chip) needs more dummy cycles, which ESP-IDF sets only in a DC-aware build; nothing changes on a W25Q128JV |
 | `CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y` | the chip's flash (16 MB). Under the Launcher the app sees the size the Launcher's bootloader declares (8 MB on a board flashed with Launcher 0.3.3 or earlier) and gets at most 0x690000 bytes of it; leave `CONFIG_SPI_FLASH_SIZE_OVERRIDE` off |
 | `CONFIG_SPIRAM=y`, `_MODE_QUAD`, `_SPEED_120M`, `_IGNORE_NOTFOUND=y` | the 2 MB PSRAM (ESP32-S3R2); how the heap uses it is yours (`CONFIG_SPIRAM_USE_*`, see [examples/psram_heap](https://github.com/203-Systems/CardenzaHAL/tree/main/examples/psram_heap)) |
 | `CONFIG_FREERTOS_HZ=1000` | millisecond delays and frame periods (`Display::FramePacer`); the display no longer needs it |
