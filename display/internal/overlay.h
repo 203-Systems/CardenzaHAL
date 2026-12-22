@@ -25,9 +25,8 @@ namespace CardenzaHAL::Display::detail {
     // Everything after anything else was sent, and every band whole when there was no room for the table.
     bool PaintOverlay(RegionPainter painter, void* context);
     // The backlight while the menu is there: its PWM duty (0 to kBacklightFullDuty, display/
-    // backlight_brightness.h), with `launcherPwm` at the 203 Launcher's PWM frequency (256 Hz), where a duty is
-    // as bright as in the Launcher; -1: the firmware's brightness and the HAL's frequency again.
-    void SetBacklightDuty(int duty, bool launcherPwm);
+    // backlight_brightness.h). Pass -1 to return to the firmware's brightness.
+    void SetBacklightDuty(int duty);
     // The duty of the firmware's light: the system setting's (system/settings.h), or the firmware's own level.
     int FirmwareBacklightDuty();
     // Back to the firmware: its next frame is sent whole, its brightness back; the table goes.

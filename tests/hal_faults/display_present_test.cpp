@@ -171,6 +171,7 @@ void Overlay(bool memory)
     alignas(4) static Frame firmware, menu;
     firmware = MakeFrame();
     Require(Display::Init() && Display::Present(firmware.data()), "the firmware's first frame failed");
+    Require(Fake::backlightHz == 256, "firmware brightness must use 256 Hz");
     if (!memory) Fake::fail = "heap";
     Require(Display::detail::BeginOverlay(), "the overlay did not begin");
     Fake::fail.clear();
@@ -268,6 +269,7 @@ void OverlayBacklight()
     alignas(4) static Frame firmware;
     firmware = MakeFrame();
     Require(Display::SetBrightness(140) && Display::Init() && Display::Present(firmware.data()), "the firmware's first frame failed");
+    Require(Fake::backlightHz == 256, "firmware brightness must use 256 Hz");
     const auto paint = [](void* context, int x, int y, int width, int rows, std::uint16_t* out) {
         const auto& picture = *static_cast<const Frame*>(context);
         for (int row = 0; row < rows; ++row)
@@ -276,13 +278,15 @@ void OverlayBacklight()
     };
     Require(Display::detail::BeginOverlay() && Display::detail::PaintOverlay(paint, &firmware), "the overlay did not paint");
     const unsigned firmwareDuty = Fake::backlightDuty;
-    Display::detail::SetBacklightDuty(4095, true);
+    Display::detail::SetBacklightDuty(4095);
+    Require(Fake::backlightHz == 256, "menu changed backlight frequency");
     Require(Fake::backlightDuty == 4095 && Display::detail::FirmwareBacklightDuty() == static_cast<int>(firmwareDuty),
             "the menu's duty was not applied");
     Require(Display::SetBrightness(20) && Fake::backlightDuty == 4095, "the firmware changed the backlight under the menu");
-    Display::detail::SetBacklightDuty(0, true);
+    Display::detail::SetBacklightDuty(0);
     Require(Fake::backlightDuty == 0, "the menu could not turn the backlight off");
     Display::detail::EndOverlay();
+    Require(Fake::backlightHz == 256, "leaving the menu changed backlight frequency");
     Require(Fake::backlightDuty < firmwareDuty && Fake::backlightDuty > 0, "the firmware's brightness did not come back");
 }
 

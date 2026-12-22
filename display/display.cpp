@@ -44,8 +44,8 @@ constexpr ledc_timer_t kBacklightTimer = LEDC_TIMER_0;
 constexpr ledc_channel_t kBacklightChannel = LEDC_CHANNEL_7;
 constexpr ledc_timer_bit_t kBacklightResolution = LEDC_TIMER_12_BIT;
 // S3 low-speed LEDC timers share their clock source with keyboard OE PWM.
-// APB 80 MHz supports 1 kHz with 12-bit duty for smooth low-brightness steps.
-constexpr uint32_t kBacklightFrequencyHz = 1000;
+// Match the 203 Launcher for every brightness source. Shorter pulses can be lost during backlight startup.
+constexpr uint32_t kBacklightFrequencyHz = 256;
 
 bool spiBusInitialized = false;
 bool backlightInitialized = false;
@@ -92,9 +92,7 @@ void* frameCallbackContext = nullptr;
 // - captureFrame: the menu keeps a copy of the firmware's latest frame (its picture fades into the menu and
 //   back), copied at every Present* while set.
 // - overlayDuty: the menu sets the backlight's duty itself (it fades it; 0 to kBacklightFullDuty; -1: the
-//   firmware's brightness), and overlayLauncherPwm: at the Launcher's PWM frequency, so that a duty lights the
-//   screen as it does in the Launcher (the backlight's driver takes 400 us to rise: the same duty is dimmer in
-//   shorter pulses).
+//   firmware's brightness).
 bool overlayActive = false;
 // The board's screen brightness setting (system/settings.h, internal/system_brightness.h): -1 none (a firmware
 // without CardenzaHAL::Init: its own `brightness` as before). firmwareOwns: the firmware set its own level
@@ -111,10 +109,6 @@ bool captureValid = false;
 // The screen stream (internal/stream.h): null unless a computer reads it.
 detail::PresentHook presentHook = nullptr;
 int overlayDuty = -1;
-bool overlayLauncherPwm = false;
-bool launcherPwmApplied = false;
-// The 203 Launcher's backlight PWM on the Cardenza (its src/platform/board.cpp).
-constexpr uint32_t kLauncherBacklightFrequencyHz = 256;
 // The menu's pixels as last sent (ChangedRegions' row segments, made by BeginOverlay and given back by
 // EndOverlay; PSRAM when there is some): of each band only what changed is sent again, so a frame of the
 // menu's sliding selection bar sends the strips its edges swept. Null (no room): every band whole.
@@ -193,13 +187,6 @@ void Capture(const uint16_t* framebuffer)
 
 esp_err_t ApplyDuty(uint16_t duty)
 {
-    // The PWM's frequency first: the Launcher's while the system menu asks for it or the system setting is
-    // shown, the HAL's otherwise.
-    const bool launcherPwm = overlayDuty >= 0 ? overlayLauncherPwm : SystemShown();
-    if (backlightInitialized && launcherPwm != launcherPwmApplied &&
-        ledc_set_freq(kBacklightSpeedMode, kBacklightTimer,
-                      launcherPwm ? kLauncherBacklightFrequencyHz : kBacklightFrequencyHz) == ESP_OK)
-        launcherPwmApplied = launcherPwm;
     if (backlightDutyApplied && appliedBacklightDuty == duty) return ESP_OK;
     const esp_err_t dutyStatus = ledc_set_duty(kBacklightSpeedMode, kBacklightChannel, duty);
     if (dutyStatus != ESP_OK)
@@ -1052,11 +1039,10 @@ bool PaintOverlay(RegionPainter painter, void* context)
     return RevealFrame();
 }
 
-void SetBacklightDuty(int duty, bool launcherPwm)
+void SetBacklightDuty(int duty)
 {
     DisplayLock lock;
     overlayDuty = std::clamp(duty, -1, static_cast<int>(kBacklightFullDuty));
-    overlayLauncherPwm = launcherPwm;
     if (firstFramePresented) (void)ApplyDuty(ShownDuty(brightness));
 }
 

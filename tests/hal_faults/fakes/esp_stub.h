@@ -35,6 +35,7 @@ inline bool panelOn = false;
 inline int binarySemaphores = 0, callbackRegistrations = 0;
 inline int backlightConfigurations = 0, backlightWrites = 0, backlightHoldReleases = 0;
 inline int funcButtonRestores = 0;  // GPIO0, HOME, set up again as an input (board/home_pin.h)
+inline unsigned backlightHz = 0;
 inline unsigned backlightDuty = 0, backlightPendingDuty = 0;
 inline std::size_t transferredPixels = 0, backlightRevealedAt = 0;
 inline std::array<std::uint16_t, 240 * 135> displayPixels{};
@@ -375,8 +376,14 @@ constexpr int LEDC_LOW_SPEED_MODE = 0, LEDC_TIMER_0 = 0, LEDC_CHANNEL_7 = 7, LED
 constexpr int LEDC_USE_APB_CLK = 0, LEDC_INTR_DISABLE = 0;
 struct ledc_timer_config_t { int speed_mode = 0, duty_resolution = 0, timer_num = 0; unsigned freq_hz = 0; int clk_cfg = 0; };
 struct ledc_channel_config_t { int gpio_num = 0, speed_mode = 0, channel = 0, intr_type = 0, timer_sel = 0, duty = 0, hpoint = 0; };
-inline int ledc_timer_config(const ledc_timer_config_t*) { return ESP_OK; }
-inline int ledc_set_freq(int, int, unsigned) { return ESP_OK; }
+inline int ledc_timer_config(const ledc_timer_config_t* config) {
+  if (config->timer_num == LEDC_TIMER_0) Fake::backlightHz = config->freq_hz;
+  return ESP_OK;
+}
+inline int ledc_set_freq(int, int timer, unsigned hz) {
+  if (timer == LEDC_TIMER_0) Fake::backlightHz = hz;
+  return ESP_OK;
+}
 inline int ledc_channel_config(const ledc_channel_config_t* config) {
   if (config->channel == LEDC_CHANNEL_7) {
     if (Fake::Bad("display_pwm")) return ESP_FAIL;

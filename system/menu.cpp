@@ -415,11 +415,11 @@ void RunMenu()
     for (int step = 1; step < detail::kDissolveSteps; ++step)
     {
         scene.step = step;
-        Display::detail::SetBacklightDuty(firmwareDuty + (menuDuty - firmwareDuty) * step / detail::kDissolveSteps, true);
+        Display::detail::SetBacklightDuty(firmwareDuty + (menuDuty - firmwareDuty) * step / detail::kDissolveSteps);
         (void)Display::detail::PaintOverlay(PaintScene, &scene);
     }
     scene.step = detail::kDissolveSteps;
-    Display::detail::SetBacklightDuty(menuDuty, true);
+    Display::detail::SetBacklightDuty(menuDuty);
     // The Launcher's lists on the Cardenza: the selection bar slides by its edges (ListSlide), aimed at the
     // selected row as each frame is drawn (the first frame places it); past the last row the rows change in
     // one frame and the bar keeps its place on screen, sliding on from there (keep).
@@ -477,7 +477,7 @@ void RunMenu()
             {
                 g_brightness = brightness;
                 g_menuDuty = detail::LauncherBacklightDuty(brightness, Display::detail::kBacklightFullDuty);
-                Display::detail::SetBacklightDuty(g_menuDuty, true);
+                Display::detail::SetBacklightDuty(g_menuDuty);
             }
             scene.view.language = detail::LanguageIndex(scene.view.state.values[Settings::detail::Index(Settings::Id::Language)]);
         }
@@ -531,12 +531,11 @@ void RunMenu()
             // Its brightness setting counted down, each step on its duty curve, as it does.
             Display::detail::SetBacklightDuty(
                 detail::LauncherBacklightDuty(launcher::powerOffBrightness(g_brightness, elapsed),
-                                              Display::detail::kBacklightFullDuty),
-                true);
+                                              Display::detail::kBacklightFullDuty));
             if (scene.slide.active(scene.now)) (void)DrawMenu(scene, NowMs());
             vTaskDelay(pdMS_TO_TICKS(10));
         }
-        Display::detail::SetBacklightDuty(0, true);
+        Display::detail::SetBacklightDuty(0);
         switch (chosen)
         {
             case detail::Item::Launcher: Leave(Action::Launcher);
@@ -554,7 +553,7 @@ void RunMenu()
         scene.firmware = picture;
         scene.step = 0;
         // The firmware's light now: the screen brightness may have changed in the menu.
-        Display::detail::SetBacklightDuty(Display::detail::FirmwareBacklightDuty(), true);
+        Display::detail::SetBacklightDuty(Display::detail::FirmwareBacklightDuty());
         (void)Display::detail::PaintOverlay(PaintScene, &scene);
         vTaskDelay(pdMS_TO_TICKS(detail::kCloseMs));
         scene.picture = true;
