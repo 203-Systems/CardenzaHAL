@@ -10,6 +10,15 @@
 #include "net/now.h"
 #include "now_stub.h"
 #include "storage/app_dir.h"
+#include "chip/chip.h"
+
+// The board's address, without the chip (chip/chip.cpp has its own test).
+bool CardenzaHAL::Chip::Address(Network, uint8_t mac[6])
+{
+    const uint8_t mine[6] = {0x70, 0xAF, 0x09, 1, 2, 3};
+    std::memcpy(mac, mine, 6);
+    return true;
+}
 
 namespace Now = CardenzaHAL::Now;
 namespace Internal = CardenzaHAL::Net::Internal;

@@ -37,6 +37,17 @@ menu "CardenzaHAL"
             glyphs); nothing else until the menu opens. At run time CardenzaHAL::SystemMenu::Enable(false)
             switches it off, for a firmware that needs HOME itself (HOME + space stays the screenshot).
 
+    config CARDENZA_HAL_SYSTEM_MENU_PSRAM_STACK
+        bool "The system menu's and screenshots' task keeps its stack in PSRAM (5 KB of internal RAM back)"
+        depends on SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY
+        default n
+        help
+            The task waits for HOME most of its life; its stack in PSRAM gives a firmware 5 KB of internal RAM. Only
+            for a firmware whose own code called from it never writes the flash there: the listeners of
+            SystemMenu and Settings run on it (a leave hook does not, it gets a stack in internal RAM), and
+            ESP-IDF stops with an assert when a task writes the flash with its stack in PSRAM. Without PSRAM in
+            the heap the stack is internal, as without this option.
+
     config CARDENZA_HAL_SCREENSHOT
         bool "Screenshots: HOME + space (a PNG on the SD card, uploaded to the board's community account)"
         default y

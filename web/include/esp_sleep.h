@@ -1,0 +1,13 @@
+#pragma once
+#include "web_compat.h"
+CARDENZA_WEB_EXTERN_C_BEGIN
+typedef enum {
+    ESP_SLEEP_WAKEUP_UNDEFINED, ESP_SLEEP_WAKEUP_ALL, ESP_SLEEP_WAKEUP_EXT0, ESP_SLEEP_WAKEUP_EXT1,
+    ESP_SLEEP_WAKEUP_TIMER, ESP_SLEEP_WAKEUP_TOUCHPAD, ESP_SLEEP_WAKEUP_ULP, ESP_SLEEP_WAKEUP_GPIO,
+    ESP_SLEEP_WAKEUP_UART, ESP_SLEEP_WAKEUP_UART1, ESP_SLEEP_WAKEUP_UART2, ESP_SLEEP_WAKEUP_WIFI,
+    ESP_SLEEP_WAKEUP_COCPU, ESP_SLEEP_WAKEUP_COCPU_TRAP_TRIG, ESP_SLEEP_WAKEUP_BT,
+} esp_sleep_source_t;
+typedef esp_sleep_source_t esp_sleep_wakeup_cause_t;
+// A page never sleeps, so it never woke: ESP_SLEEP_WAKEUP_UNDEFINED (web/hal/chip.cpp).
+esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause(void);
+CARDENZA_WEB_EXTERN_C_END

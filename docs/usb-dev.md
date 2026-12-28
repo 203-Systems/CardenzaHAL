@@ -154,8 +154,9 @@ root.
               "idf": "v5.3.5", "built": "Nov 20 2026 10:00:00", "elf_sha256": "9f2c…", "secure_version": 0},
  "hal": {"commit": "acbc6bd", "dirty": false},
  "launcher": {"name": "203 Launcher", "version": "0.3.1"},
- "chip": {"model": "ESP32-S3", "revision": "0.2", "cores": 2, "cpu_mhz": 240, "mac": "F4:12:FA:00:11:22",
-          "flash_bytes": 16777216, "psram_bytes": 2097152},
+ "chip": {"model": "ESP32-S3", "part": "ESP32-S3R2", "id": "cde06831-1142-5590-0102-030405060708", "revision": "0.2",
+          "cores": 2, "cpu_mhz": 240, "mac": "F4:12:FA:00:11:22", "flash_bytes": 16777216,
+          "flash_chip_bytes": 16777216, "psram_bytes": 2097152},
  "board": "Cardenza",
  "usb": {"vid": 515, "pid": 4288, "serial_number": "F4:12:FA:00:11:22", "started": true,
          "classes": ["midi", "audio", "hid", "webusb"]},
@@ -175,7 +176,9 @@ changes). `launcher` is read from the Launcher's own image (`null` on a board wi
 `watchdog`, `deep-sleep`, `brownout`, `sdio`, `usb`, `jtag`, `efuse`, `power-glitch`, `cpu-lockup` or
 `unknown`; `wakeup` the deep-sleep wake cause after `deep-sleep`. `flash_bytes` is the flash size the firmware sees
 (`esp_flash_get_size`): what the bootloader declares, so 8388608 on a board flashed with Launcher 0.3.3 or
-earlier (every Cardenza has 16 MB).
+earlier (every Cardenza has 16 MB); `flash_chip_bytes` what the flash chip itself says, 0 when it does not. `part`,
+`id` (the chip's own unique ID, or made of the MAC) and `flash_chip_bytes` are there since 2026-12-28: a tool must do
+without them on an older firmware. [CHIP.md](CHIP.md).
 
 ### PARTITIONS
 

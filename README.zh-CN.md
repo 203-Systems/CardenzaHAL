@@ -428,7 +428,7 @@ if (error != Sample::Error::None) printf("kick: %s\n", Sample::ErrorText(error))
 - **菜单里**深色的选中条靠上下两条边滑过去，和 Launcher 的列表一样（它的 `ListSlide`）：朝移动方向的那条边先走（Launcher 的缓出曲线，150 ms），另一条从静止开始跟上（230 ms），所以选中条先朝新的一行拉长，再缩回到这一行的高度；滑动途中再按，从两条边当时的位置接着走。文字在边经过的地方逐像素变白或变黑，一行的说明随选中条盖住它而展开。翻过最后一行时，各行一下子换好，选中条从它在屏上的位置接着滑。滑动时一帧画完，隔一个 tick 就画下一帧（有 PSRAM 时每帧在 PSRAM 里只画一次；没有时每 10 ms 一帧），每 8 行一条带子只发送变了的部分，也就是边和文字扫过的那几行、那几段 30 像素：平均每帧约 1-3 KB，最多 16 KB；以前整条带子发送，平均 3-9 KB，最多 35 KB（`tests/system_menu_test.cpp` 对 `--compare` 的每一段滑动都量了一遍）。
 - **继续**：先显示固件最新一帧的暗灰背景 60 ms，再显示固件的画面，之后固件自己的帧接着画。**其他项**：屏幕像 Launcher 关机时那样渐暗（600 ms）后再执行。
 
-- 屏幕初始化成功后由 `CardenzaHAL::Init` 启动（`CONFIG_CARDENZA_HAL_SYSTEM_MENU`，默认开）：一个 5 KB 栈的任务，每 10 ms 读一次 GPIO0；约占 30 KB flash。菜单打开期间临时借用 2 KB 内存，固件有 PSRAM 时再在 PSRAM 里借 64 KB 存一份固件最新的画面（背景是用它做的；没有 PSRAM，或者按下后 60 ms 内固件没有提交过一帧时，背景是一片暗的 dither 灰），和 32 KB 的菜单画面（每帧画一次；没有 PSRAM 时逐条画）；菜单打开期间再借一张 4 KB 的表，记着已经发出去的画面（有 PSRAM 时放在 PSRAM 里）。
+- 屏幕初始化成功后由 `CardenzaHAL::Init` 启动（`CONFIG_CARDENZA_HAL_SYSTEM_MENU`，默认开）：一个 5 KB 栈的任务，每 10 ms 读一次 GPIO0（开 `CONFIG_CARDENZA_HAL_SYSTEM_MENU_PSRAM_STACK` 时栈放在 PSRAM，默认关）；约占 30 KB flash。菜单打开期间临时借用 2 KB 内存，固件有 PSRAM 时再在 PSRAM 里借 64 KB 存一份固件最新的画面（背景是用它做的；没有 PSRAM，或者按下后 60 ms 内固件没有提交过一帧时，背景是一片暗的 dither 灰），和 32 KB 的菜单画面（每帧画一次；没有 PSRAM 时逐条画）；菜单打开期间再借一张 4 KB 的表，记着已经发出去的画面（有 PSRAM 时放在 PSRAM 里）。
 - 菜单打开期间固件照常运行（任务和声音都不停），但 HAL 会挡住会干扰菜单的东西：`Display::Present*` 不发送并返回 `true`（菜单关闭后的下一帧整屏发送，固件画面自己回来）；`Keyboard::updateKeyList` 不报任何按键（关闭时还按着的键，松开之前都不报）；按键灯显示菜单的键（固件 `setLED*` 设的亮度会保留，关闭后恢复）。直接用面板句柄画屏的固件，应在 `SystemMenu::IsOpen()` 时暂停绘制。
 - `SystemMenu::SetListener` 在菜单打开和关闭时通知；`SystemMenu::SetLeaveHook` 在重启、关机或进入下载模式之前调用（保存需要留下的东西）。菜单开着时 HOME 归系统（固件读到的是松开）：自己要用 HOME 的固件，调用 `SystemMenu::Enable(false)`（或者编译时关掉 `CONFIG_CARDENZA_HAL_SYSTEM_MENU`）；这样的固件里 HOME + 空格仍然是截图。
 - Launcher 的代码在 [ui/launcher/](ui/launcher/)（HAL 的绘图工具，截图的卡片也用它画），由 `tools/launcher_ui.py --launcher <203-launcher 检出目录>` 原样复制（MIT，[licenses/203-launcher-LICENSE.txt](licenses/203-launcher-LICENSE.txt)）：文字和字形、画布绘制、缓动和选中条的滑动；[system/menu/frame.cpp](system/menu/frame.cpp) 是它在 Cardenza 上的 `menuFrame` 和侧栏，逐行移植。`--check` 检查复制是否最新，`--compare` 再用 Launcher 真正的 `menuFrame` 和 `drawDialog` 画每一帧：静止的画面（主列表、设置页、语言列表、恢复默认的确认框、网页提示的三项），加上逐帧的滑动（移一行、连按、中途折返、往下和往上翻过一屏，每 4 ms 一帧直到停稳：五种语言共 2005 帧），有任何一个像素不同就失败（主机测试里存着这些帧的哈希）。数值页和本机信息页是 Launcher“背光”页和“关于”页那几行的移植（Launcher 是在别的函数里直接画的）。文字在 `ui/strings.json`。
@@ -740,7 +740,7 @@ close(fd);
 
 公开接口：[`net/link.h`](net/link.h)；行为，以及给其他固件的协议：[`docs/LINK.zh-CN.md`](docs/LINK.zh-CN.md)。
 
-两边用户都选“是”的设备（叠在一起时会问，也可以从列表里选）通过 ESP-NOW 共用一个速度、一个拍子和一个 PLAY / STOP，没有主机：`Link::Start(name)`、在固件循环里调用 `Link::Tick()`、`Link::GetStatus()`、给音序器用的 `Link::TimeOf(beat)`、`Link::Play()`、`Link::StopPlaying()`、`Link::SetTempo(milliBpm)`、`Link::Agree(id)`、`Link::Refuse(id)`、`Link::Leave()`。固件调用 `Start` 之前是关的，从不调用就不会链接进去。它占用 Now，所以一个固件里两者只能用一个。
+两边用户都选“是”的设备（叠在一起时会问，也可以从列表里选）通过 ESP-NOW 共用一个速度、一个拍子和一个 PLAY / STOP，没有主机：`Link::Start(name)`、`Link::GetStatus()`、给音序器用的 `Link::TimeOf(beat)`、`Link::Play()`、`Link::StopPlaying()`、`Link::SetTempo(milliBpm)`、`Link::Agree(id)`、`Link::Refuse(id)`、`Link::Leave()`。固件调用 `Start` 之前是关的，从不调用就不会链接进去。它占用 Now，所以一个固件里两者只能用一个。
 
 ## 社区在线服务（任何固件运行时都能收到）
 
@@ -829,6 +829,12 @@ HAL 附带了这块板子本身的事实，作为固件可以直接用的默认�
 - [`tools/cardenza_usb.py`](tools/cardenza_usb.py)：`usb/usb.h` 的电脑端。`list` 列出板子的 HID、MIDI 和音频设备；`command identify|reboot|launcher|download` 重启它（进 Launcher，或进 ROM 下载模式：固件开了 USB 就没有串口，要这样才能刷）；`console <秒数>` 打印控制台和日志；`app <文字>` 和固件自己的应用通道对话。固件自己的工具可以导入它。需要 `pip install hidapi`；MIDI 走 macOS 的 CoreMIDI。
 - [`tools/cardenza_flash.py`](tools/cardenza_flash.py)：刷机时不会抹掉 Launcher（见上）。
 - [`tools/check_submodule.py`](tools/check_submodule.py)：固件以 git 子模块使用 HAL 时，HAL 有本地改动、或停在上游 `main` 没有的提交上就报错，并且禁止从里面推送。每次构建前运行它，这样 HAL 的改动都在上游做，所有固件用的是同一份 HAL。
+
+## 芯片：ID、型号、存储
+
+公开接口：[`chip/chip.h`](chip/chip.h)；说明：[`docs/CHIP.zh-CN.md`](docs/CHIP.zh-CN.md)。
+
+`Chip::Get()` 里是板子能说出的关于自己的一切：芯片的 128 位唯一 ID（`IdText` 按 UUID 的样子写出来）、出厂 MAC、型号（“ESP32-S3R2”）和版本、闪存与 PSRAM、eFuse 锁住了什么。`Chip::Address(...)` 给出各个网络上的地址，`Chip::ResetName(...)` 说明板子为什么启动，`Chip::CpuMhz()` 和 `Chip::Temperature(...)` 是此刻的频率和温度。它是 HAL 的最底层：下面只有 ESP-IDF，别的模块都来问它。
 
 ## 版本与构建信息
 

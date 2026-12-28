@@ -1,9 +1,18 @@
 #include "esp_stub.h"
+#include "chip/chip.h"
 #include "system/system.h"
 #include "keyboard/internal/keyboard_hardware.h"
 #include "system/internal/settings_hooks.h"
 #include "system/settings_logic.h"
 
+// The chip's facts (chip/chip.cpp has its own test, chip_test.cpp).
+namespace CardenzaHAL::Chip {
+const Info& Get()
+{
+    static const Info info = {};
+    return info;
+}
+}
 namespace CardenzaHAL::System {
 bool Init() { return !Fake::Bad("system"); }
 i2c_master_bus_handle_t GetI2CBus() { return reinterpret_cast<void*>(1); }

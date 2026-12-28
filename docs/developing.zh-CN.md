@@ -9,6 +9,7 @@
 - **两种内存。** 内部 RAM（约 300 KB 堆）快，而且是 SD 卡的 DMA、中断和写闪存期间运行的代码唯一能用的内存。PSRAM（2 MB，四线，和闪存共用总线）慢：适合每一步、每一屏或按需读取的数据（Pattern、快照、采样、列表），不适合每个音频采样都要碰、中断或 DMA 要用的东西。SD 卡读进 PSRAM 时，驱动会退化成一次一个扇区。
 - **别让 malloc 自己用 PSRAM**，除非你就是要这样：[`examples/psram_heap`](../examples/psram_heap) 把 PSRAM 映射好，以单独的能力加进堆，驱动和 C 库都留在内部 RAM，你的代码在需要的地方明确申请 PSRAM。
 - **用 `MALLOC_CAP_INTERNAL` 量内部 RAM**：`heap_caps_get_free_size(MALLOC_CAP_8BIT)` 把 PSRAM 也算进去了。
+- **任务的栈也占内部 RAM**，往往是固件里最大的几块。大部分时间在等的任务，栈可以放进 PSRAM：`System::StartTaskInPsram`（[`system/psram_task.h`](../system/psram_task.h)，要开 `CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY=y`）。这样的任务自己不能碰闪存（NVS、分区：ESP-IDF 会断言停机），也不能自己进深度睡眠；非做不可的那一小段用 `System::OnInternalStack`。
 - **`new` 失败会让板子重启。** ESP-IDF 默认不带异常编译，libstdc++ 的 `new (std::nothrow)` 内部调用普通 new，所以也会中止。把它们替换掉（示例里有）：nothrow new 返回空指针，内部 RAM 满了两者都转到 PSRAM。大块内存一律用 nothrow new，失败时在屏幕上说出来。用的时候才申请，不用就归还；不要大的静态缓冲；音频的每一块里不申请内存。
 - **开了 PSRAM 后的原子操作。** ESP-IDF 会给所有代码加上 `-mdisable-hardware-atomics`：原子操作变成库函数调用，而 `std::atomic_flag::test_and_set` 变成普通的读和写，根本不是原子的（拿它做的自旋锁让板子卡死过）。改用 `std::atomic<bool>::exchange`。64 位原子操作是库函数，背后是两个核共用、关中断的一把锁：实时任务用的原子量保持 32 位。
 

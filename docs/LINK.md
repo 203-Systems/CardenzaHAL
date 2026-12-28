@@ -11,8 +11,7 @@ It is off until a firmware calls `Link::Start()`, and not linked into one that n
 namespace Link = CardenzaHAL::Link;
 
 Link::Start("SYNTH 1");                       // while no sound plays: the radio's start takes up to 50 ms
-// every 10 ms, from the firmware's own loop:
-Link::Tick();
+// from the firmware's own loop:
 const Link::Status link = Link::GetStatus();  // members, timeline (tempo, playing), peers
 // in the sequencer: when does the next sixteenth fall, on this device's clock (esp_timer_get_time)?
 const int64_t at = Link::TimeOf(nextSixteenth / 4.0);
@@ -55,7 +54,7 @@ The channel is shared with every Wi-Fi around. Over 40 minutes at 5 m 7% of the 
 
 - What does not change is said ten times a second.
 - **A change** (tempo, PLAY, STOP) goes out twice at once and then every 10 ms until every device of the group shows it in its own beacon. A device that takes one over says so at once, and again as long as the one who made it has not heard. `Status::changeMs` is how long the last one took.
-- A firmware's loop that comes round late makes up for it, up to 3 beacons at once.
+- Hearing and speaking have a task of their own, above a firmware's user interface (priority 8, core 0, its 4 KB stack in PSRAM when there is some): a firmware busy loading a project stays linked. A turn that comes late is made up for, up to 3 beacons at once.
 - A PLAY has 80 ms to arrive. Take one that comes a little late too: Cardenza Synth starts up to 40 ms after a bar line and catches up, and waits for the next one only after that.
 
 | `tests/link_test.cpp`: three devices, loops of 10 to 40 ms, 3000 PLAYs heard by another | after their beat | more than 40 ms after |
