@@ -1,0 +1,3 @@
+# The board's community presence is not part of this example. With it on (the HAL's default) the example still works:
+# while the service is on the router, so must the other board be (docs/ESP-NOW.md, "One channel").
+CONFIG_CARDENZA_HAL_PRESENCE=n

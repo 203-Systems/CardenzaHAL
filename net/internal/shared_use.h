@@ -1,6 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <mutex>
+
+#include <esp_err.h>
 
 #include "net/net.h"
 
@@ -34,6 +37,24 @@ namespace CardenzaHAL::Net::Internal {
     bool WifiInPsram();
     // Wi-Fi's own allocations would prefer PSRAM if it came up now (the heap has the PSRAM for it).
     bool WifiPsramPossible();
+
+    // The radio without a network, for Now (net/now.h). Wi-Fi has one owner at a time: Net's connection comes first,
+    // and whoever runs on the radio beside it steps aside while Net brings Wi-Fi up or takes it down. Everything here
+    // is called with RadioMutex held (Net holds it while it connects: seconds).
+    std::mutex& RadioMutex();
+    struct RadioSharer {
+        void (*stepAside)();  // off the radio: Net starts or stops Wi-Fi next
+        void (*comeBack)();   // Net is done, with a connection (NetHasWifi) or without one
+    };
+    // nullptr: nobody. While somebody shares the radio, Net's connection runs without modem sleep (a sleeping radio
+    // misses their frames).
+    void SetRadioSharer(const RadioSharer* sharer);
+    // Net's Wi-Fi is up (perhaps without an address any more).
+    bool NetHasWifi();
+    // The Wi-Fi driver as a station that joins nothing, on `channel`: no netif, no lwIP. Refused
+    // (ESP_ERR_INVALID_STATE) when Wi-Fi runs already. A failure leaves nothing behind.
+    esp_err_t RadioUp(uint8_t channel);
+    void RadioDown();
 
     // The Launcher's account binding and Settings > Account > Receive firmware, read as
     // ReadLauncherSettings reads them (read-only, nothing written), without the saved networks.

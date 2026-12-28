@@ -47,7 +47,7 @@ python3 components/CardenzaHAL/tools/cardenza.py build    # 首选的编译方�
 | I2C | 共用总线（GPIO1/2），解码器在上面 | [`system/system.h`](system/system.h)：`GetI2CBus` |
 | 红外 | 发射管（GPIO44，NEC 38 kHz） | [`ir/ir.h`](ir/ir.h)：`Send` |
 | USB | 芯片自带的 USB PHY：HAL 的 USB 设备，由 `CardenzaHAL::Init` 启动（MIDI、双向音频、HID、WebUSB，需要时还有串口、把 SD 卡当 U 盘、把屏幕当无损画面流；每个能传指令的类都带系统通道：日志、信息、重启进 Launcher 或 ROM 下载模式），或 USB-Serial-JTAG（Launcher、ROM、esptool） | [`usb/usb.h`](usb/usb.h)；[USB 设备用法](#usb-设备用法)；电脑端：`203cli log`、`203cli board`、[`tools/cardenza_usb.py`](tools/cardenza_usb.py) |
-| Wi-Fi、蓝牙 | 芯片自带（2.4 GHz Wi-Fi、蓝牙 5 LE） | 用 ESP-IDF 自己的驱动，不在 HAL 里（浏览器模拟器里没有：[网页模拟器](#网页模拟器)） |
+| Wi-Fi、蓝牙 | 芯片自带（2.4 GHz Wi-Fi、蓝牙 5 LE） | 用 ESP-IDF 自己的驱动，不在 HAL 里（浏览器模拟器里没有：[网页模拟器](#网页模拟器)）；Now（`net/now.h`）和它们共用，或单独用 |
 
 ## 发布
 
@@ -730,6 +730,18 @@ close(fd);
 
 **限制。** 2.4 GHz 网络，有密码（WPA、WPA2、WPA3 个人版）或开放；不支持企业网络；隐藏网络只能作为上次连接的网络连上（扫描看不到它的名字）。不跟随重定向，不保持连接（每个请求一个连接），不支持代理和 HTTP/2。只信任 ESP-IDF 5.3 证书包里的根证书：Let's Encrypt 较新的根证书（YR、YE）不在里面，用它们的网站只要还发送由 ISRG Root X1 交叉签名的证书链（2026 年仍然如此）就能连上。回复正文只保留调用者缓冲区放得下的部分。
 
+## ESP-NOW（板子之间直接通信）
+
+公开接口：[`net/now.h`](net/now.h)；说明：[`docs/ESP-NOW.zh-CN.md`](docs/ESP-NOW.zh-CN.md)。
+
+一台板子直接给别的板子发小消息（242 字节），不用路由器，不用配对：`Now::Start()`、`Now::Broadcast(data, length)`、`Now::Send(address, data, length)`、`Now::Receive(message)`、`Now::Stop()`。固件调用 `Start` 之前是关的，从不调用就不会链接进去。它不占 USB 端点。它和 Net、社区在线服务共用 Wi-Fi 射频，并且让它们优先；射频只有一个信道，所以要么所有板子都连同一个路由器，要么都不连，才听得到对方。
+
+## 203 Link（一起演奏的设备）
+
+公开接口：[`net/link.h`](net/link.h)；行为，以及给其他固件的协议：[`docs/LINK.zh-CN.md`](docs/LINK.zh-CN.md)。
+
+两边用户都选“是”的设备（叠在一起时会问，也可以从列表里选）通过 ESP-NOW 共用一个速度、一个拍子和一个 PLAY / STOP，没有主机：`Link::Start(name)`、在固件循环里调用 `Link::Tick()`、`Link::GetStatus()`、给音序器用的 `Link::TimeOf(beat)`、`Link::Play()`、`Link::StopPlaying()`、`Link::SetTempo(milliBpm)`、`Link::Agree(id)`、`Link::Refuse(id)`、`Link::Leave()`。固件调用 `Start` 之前是关的，从不调用就不会链接进去。它占用 Now，所以一个固件里两者只能用一个。
+
 ## 社区在线服务（任何固件运行时都能收到）
 
 公开接口：[`net/presence.h`](net/presence.h)；它的判断逻辑写成纯函数、在电脑上测试：[`net/presence_logic.h`](net/presence_logic.h)。
@@ -839,6 +851,7 @@ cardenza_target_build_info(${COMPONENT_LIB} ${PROJECT_DIR} HEADER MyBuildInfo.h 
 - [`examples/psram_heap`](examples/psram_heap)：一个小固件，把 PSRAM 加进堆、只给明确申请的代码用，并替换 `new`，让申请失败变成空指针而不是重启。`idf.py -C examples/psram_heap build`。
 - [`examples/launcher_net`](examples/launcher_net)：读出 Launcher 的设置，连上它的 Wi-Fi，发一个 HTTPS 请求再把一切关掉，每一步都打印耗时和内存；它的 `sdkconfig.defaults` 是使用 Net 的固件的参考配置。`idf.py -C examples/launcher_net build`。
 - [`examples/community_presence`](examples/community_presence)：带在线服务的 `CardenzaHAL::Init()`、交接钩子、在日志里打印服务的状态。`idf.py -C examples/community_presence build`。
+- [`examples/esp_now`](examples/esp_now)：板子之间的 ESP-NOW（`net/now.h`）：在一台上按住一个键，所有板子上的这个键都亮；日志里有信道、计数和内部内存。`idf.py -C examples/esp_now build`。
 - [`examples/sample_check`](examples/sample_check)：采样库（docs/SAMPLES.zh-CN.md）处理 `/sdcard/Apps/sample_check/Samples` 里的每个文件：探测、读进 PSRAM、从中间和开头流式读取、转换其中一个，每一步记录耗时和剩余内存；另有一个在内存里生成的 WAV，没有卡的板子也能测。同一份源码既能编译到板子上，也能编译成网页版（CI 启动网页版时卡上放着库的测试文件）。`idf.py -C examples/sample_check build`。
 - [`examples/hal_check`](examples/hal_check)：通过 HAL 逐个检查板子：每个键的格子和按键灯、音频任务为每个按住的键发一个音、HOME。同一份源码既能编译到板子上，也能编译成网页版。
 - [`examples/usb_network`](examples/usb_network)：板子当 USB 网卡（`usb/network.h`）：<http://cardenza.local> 上有一个实时显示板子信息和链路状态的网页；按任意键切到上行模式（用电脑共享的网络）并通过它取一个网页，再按切回。屏幕颜色就是状态（灰：关，琥珀：等电脑，绿：设备模式就绪，蓝：上行就绪，白条：取网页成功）。`idf.py -C examples/usb_network build`。

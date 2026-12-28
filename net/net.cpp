@@ -832,6 +832,30 @@ SettingsResult Internal::ReadSettings(LauncherSettings& settings, bool quiet)
     return ReadSettingsNow(settings, quiet);
 }
 
+namespace {
+
+const Internal::RadioSharer* g_sharer = nullptr;  // under g_connectMutex
+
+// Whoever shares the radio, aside for as long as Wi-Fi is started or stopped.
+class SharerAside {
+public:
+    explicit SharerAside(bool needed) : aside_(needed && g_sharer != nullptr)
+    {
+        if (aside_) g_sharer->stepAside();
+    }
+    ~SharerAside()
+    {
+        if (aside_) g_sharer->comeBack();
+    }
+    SharerAside(const SharerAside&) = delete;
+    SharerAside& operator=(const SharerAside&) = delete;
+
+private:
+    const bool aside_;
+};
+
+}  // namespace
+
 // Connect, one caller at a time (g_connectMutex).
 static ConnectStatus ConnectNow(const LauncherSettings& settings, ConnectReport& report, uint32_t timeoutMs,
                                 CancelCheck cancelled, void* context, bool quiet)
@@ -848,6 +872,8 @@ static ConnectStatus ConnectNow(const LauncherSettings& settings, ConnectReport&
         }
         return ConnectStatus::Connected;
     }
+    // With nothing to join and nothing to take down the radio is left alone.
+    SharerAside aside(settings.networkCount != 0 || g_wifi.events != nullptr);
     if (g_wifi.events != nullptr) TearDown();  // up but without an address: start over
     const std::size_t networkCount = std::min(settings.networkCount, kMaxSavedNetworks);
     if (networkCount == 0)
@@ -1267,12 +1293,21 @@ uint8_t Bit(Internal::User user)
 }
 
 // Modem sleep while only the presence service holds Wi-Fi (it asks every 15 s or so: fewer wake-ups and
-// less power); full power while the firmware uses it (uploads).
+// less power); full power while the firmware uses it (uploads) or somebody shares the radio (Now).
 void ApplyPowerSave()
 {
     if (!Connected()) return;
-    esp_wifi_set_ps((g_holders & Bit(Internal::User::Firmware)) != 0 ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM);
+    const bool awake = (g_holders & Bit(Internal::User::Firmware)) != 0 || g_sharer != nullptr;
+    esp_wifi_set_ps(awake ? WIFI_PS_NONE : WIFI_PS_MIN_MODEM);
 }
+
+// The radio without a network (RadioUp).
+struct RadioState {
+    bool ownLoop = false;
+    bool wifiInit = false;
+    bool started = false;
+};
+RadioState g_radio;
 
 }  // namespace
 
@@ -1302,9 +1337,63 @@ void Internal::Disconnect(User user)
         return;
     }
     if (g_wifi.events == nullptr) return;
+    SharerAside aside(true);
     TearDown();
     NET_LOG_ROUTINE(quiet, "Disconnected");
     LogHeap("after Disconnect", quiet);
+}
+
+std::mutex& Internal::RadioMutex()
+{
+    return g_connectMutex;
+}
+
+void Internal::SetRadioSharer(const RadioSharer* sharer)
+{
+    g_sharer = sharer;
+    ApplyPowerSave();
+}
+
+bool Internal::NetHasWifi()
+{
+    return g_wifi.events != nullptr;
+}
+
+esp_err_t Internal::RadioUp(uint8_t channel)
+{
+    wifi_mode_t mode;
+    if (esp_wifi_get_mode(&mode) != ESP_ERR_WIFI_NOT_INIT) return ESP_ERR_INVALID_STATE;
+    // The driver posts its events to the default loop; nobody here listens, but without one every post is an error.
+    esp_err_t error = esp_event_loop_create_default();
+    g_radio.ownLoop = error == ESP_OK;
+    if (error == ESP_ERR_INVALID_STATE) error = ESP_OK;  // the firmware's loop: used, and left to it
+    if (error == ESP_OK)
+    {
+        wifi_init_config_t config = WIFI_INIT_CONFIG_DEFAULT();
+        config.nvs_enable = 0;
+        config.osi_funcs = WifiFuncs();
+        error = esp_wifi_init(&config);
+        g_radio.wifiInit = error == ESP_OK;
+    }
+    if (error == ESP_OK) error = esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    if (error == ESP_OK) error = esp_wifi_set_mode(WIFI_MODE_STA);
+    if (error == ESP_OK)
+    {
+        error = esp_wifi_start();
+        g_radio.started = error == ESP_OK;
+    }
+    if (error == ESP_OK) error = esp_wifi_set_ps(WIFI_PS_NONE);
+    if (error == ESP_OK) error = esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
+    if (error != ESP_OK) RadioDown();
+    return error;
+}
+
+void Internal::RadioDown()
+{
+    if (g_radio.started) esp_wifi_stop();
+    if (g_radio.wifiInit) esp_wifi_deinit();
+    if (g_radio.ownLoop) esp_event_loop_delete_default();
+    g_radio = RadioState{};
 }
 
 bool Internal::Holds(User user)

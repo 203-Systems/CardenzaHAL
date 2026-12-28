@@ -5,7 +5,7 @@
 #   cardenza_web_add_runtime(<target>)           the runtime library: kernel (FreeRTOS, pthreads),
 #                                                ESP-IDF subset, drivers, entry; PUBLIC include dirs
 #   cardenza_web_add_hal(<target> <sdkconfig dir>) the HAL component: CardenzaHAL's own sources over the
-#                                                runtime, its keyboard, USB, presence service and system menu replaced
+#                                                runtime, its keyboard, USB, Now, presence service and system menu replaced
 #                                                by web/hal (Net is not built: no network)
 #   cardenza_web_link(<executable> <site dir>)   link flags (Asyncify, wraps, exports) and the page
 
@@ -76,6 +76,8 @@ function(cardenza_web_hal_sources out_var)
         ${CARDENZA_WEB_DIR}/hal/camera.cpp
         ${CARDENZA_WEB_DIR}/hal/network.cpp
         ${CARDENZA_WEB_DIR}/hal/keyboard.cpp
+        ${CARDENZA_WEB_DIR}/hal/now.cpp
+        ${CARDENZA_WEB_DIR}/hal/link.cpp
         ${CARDENZA_WEB_DIR}/hal/presence.cpp
         ${CARDENZA_WEB_DIR}/hal/screenshot.cpp
         ${CARDENZA_WEB_DIR}/hal/settings.cpp
