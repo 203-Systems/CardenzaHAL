@@ -736,6 +736,12 @@ close(fd);
 
 一台板子直接给别的板子发小消息（242 字节），不用路由器，不用配对：`Now::Start()`、`Now::Broadcast(data, length)`、`Now::Send(address, data, length)`、`Now::Receive(message)`、`Now::Stop()`。固件调用 `Start` 之前是关的，从不调用就不会链接进去。它不占 USB 端点。它和 Net、社区在线服务共用 Wi-Fi 射频，并且让它们优先；射频只有一个信道，所以要么所有板子都连同一个路由器，要么都不连，才听得到对方。
 
+## 203 Link（一起演奏的设备）
+
+公开接口：[`net/link.h`](net/link.h)；行为，以及给其他固件的协议：[`docs/LINK.zh-CN.md`](docs/LINK.zh-CN.md)。
+
+叠在一起的设备通过 ESP-NOW 共用一个速度、一个拍子和一个 PLAY / STOP，没有主机：`Link::Start(name)`、在固件循环里调用 `Link::Tick()`、`Link::GetStatus()`、给音序器用的 `Link::TimeOf(beat)`、`Link::Play()`、`Link::StopPlaying()`、`Link::SetTempo(milliBpm)`、`Link::Leave()`。固件调用 `Start` 之前是关的，从不调用就不会链接进去。它占用 Now，所以一个固件里两者只能用一个。
+
 ## 社区在线服务（任何固件运行时都能收到）
 
 公开接口：[`net/presence.h`](net/presence.h)；它的判断逻辑写成纯函数、在电脑上测试：[`net/presence_logic.h`](net/presence_logic.h)。

@@ -10,6 +10,7 @@
 #include <esp_log.h>
 #include <esp_mac.h>
 #include <esp_now.h>
+#include <esp_timer.h>
 #include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
@@ -46,6 +47,7 @@ std::mutex g_mutex;
 Peer g_peers[kMaxPeers];
 bool g_ownRadio = false;    // the radio is up through Net's RadioUp, not Net's connection
 uint8_t g_configChannel = 1;
+int8_t g_powerDbm = kMaxPowerDbm;
 
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_onAir{false};  // ESP-NOW is up
@@ -169,6 +171,8 @@ void StepAside()
         esp_now_unregister_recv_cb();
         esp_now_unregister_send_cb();
         esp_now_deinit();
+        // Net's connection goes on at full power.
+        if (!g_ownRadio && g_powerDbm != kMaxPowerDbm) esp_wifi_set_max_tx_power(kMaxPowerDbm * 4);
     }
     if (g_ownRadio) Net::Internal::RadioDown();
     g_ownRadio = false;
@@ -194,6 +198,8 @@ esp_err_t GoOnAir()
     if (error == ESP_OK) error = esp_now_register_recv_cb(OnReceived);
     if (error == ESP_OK) error = esp_now_register_send_cb(OnSent);
     if (error == ESP_OK) error = TellRadio(kBroadcast, nullptr);
+    // In quarters of a dBm.
+    if (error == ESP_OK && g_powerDbm != kMaxPowerDbm) error = esp_wifi_set_max_tx_power(g_powerDbm * 4);
     for (const Peer& peer : g_peers)
         if (error == ESP_OK && peer.used) error = TellRadio(peer.address, peer.encrypted ? peer.key : nullptr);
     if (error == ESP_OK)
@@ -237,6 +243,7 @@ void FreeQueue()
 Result Start(const Config& config)
 {
     if (!Logic::ValidChannel(config.channel) || config.queue == 0 || config.queue > kMaxQueue) return Result::Invalid;
+    if (config.powerDbm < kMinPowerDbm || config.powerDbm > kMaxPowerDbm) return Result::Invalid;
     std::lock_guard<std::mutex> radio(Net::Internal::RadioMutex());
     if (g_running) return ResultFor(GoOnAir());
 
@@ -248,6 +255,7 @@ Result Start(const Config& config)
     g_raw = config.raw;
     g_group = config.raw ? 0 : Logic::GroupHash(config.group != nullptr ? config.group : Storage::AppName().c_str());
     g_configChannel = config.channel;
+    g_powerDbm = config.powerDbm;
     for (std::atomic<uint32_t>* count : {&g_delivered, &g_lost, &g_received, &g_dropped, &g_foreign}) *count = 0;
     g_error = 0;
     g_running = true;

@@ -33,6 +33,10 @@ Now::Stop();
 - **Keys**: `AddPeer(address, key)` on both boards with the same 16 bytes encrypts what they send each other (6 such peers at most, 19 in all). Broadcasts are never encrypted: treat what comes as input from a stranger, and check its length.
 - **Tasks**: call it from any task, not from an interrupt and not from the audio task. `Send` never waits for Net; `Start` and `Stop` do.
 
+## How loud
+
+`Config::powerDbm`, 2 to 20 (the default). Two boards laid on each other are too close for full power: at 20 dBm one of the two heard none of 400 messages, at 13, 7 and 2 dBm all of them (at -12, -17 and -24 dBm). A firmware whose boards are used side by side or stacked sends at 7.
+
 ## One channel
 
 The radio is on one channel at a time, and boards hear each other only on the same one.
@@ -56,6 +60,14 @@ So a board on a router and one that is not usually **do not hear each other**, a
 
 ## Cost
 
-Not measured on a board yet. What is known: the Wi-Fi driver is linked (its static RAM and its code), and while the radio is up it takes internal RAM for its receive buffers and its task. Alone, Now starts neither lwIP nor a network interface, so it takes less than a Wi-Fi connection, which was measured at 30 to 39 KB of internal RAM (README, Community presence). The queue is about 260 bytes a message, in PSRAM when there is some. `examples/esp_now` logs the free internal RAM before and after `Start`. The options to use are [`examples/launcher_net/sdkconfig.defaults`](../examples/launcher_net/sdkconfig.defaults).
+Measured on two boards and with ESP-IDF 5.3.5 (2026-12-28):
+
+| | |
+| --- | --- |
+| Linked | about 354 KB more in the image and 20 KB more static internal RAM than without any Wi-Fi; beside a firmware that has Net already, about 15 KB and 0.7 KB |
+| Started | 22 KB of internal RAM until `Stop`. The first `Start` in a run takes about 50 ms (the radio is calibrated), a later one 14 to 18 ms, on the task that calls it |
+| Ten broadcasts a second and as many received, beside a synth that keeps both cores busy, 44 routers around | 2 to 3% of a core |
+
+The queue is about 260 bytes a message, in PSRAM when there is some. The options to use are [`examples/launcher_net/sdkconfig.defaults`](../examples/launcher_net/sdkconfig.defaults).
 
 The web simulator has no radio: the API is there and `Start` answers `Failed`.

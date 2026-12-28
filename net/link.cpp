@@ -31,6 +31,7 @@ bool Start(const char* name)
     if (g_core != nullptr) return true;
     Now::Config config;
     config.group = "203Link";
+    config.powerDbm = kPowerDbm;
     if (Now::Start(config) != Now::Result::Ok) return false;
     g_core = new (std::nothrow) Core(OwnId(), name, kNearDbm);
     if (g_core == nullptr) Now::Stop();
@@ -80,6 +81,7 @@ Status GetStatus()
     status.members = g_core->Members();
     status.joins = g_core->Joins();
     status.timeline = g_core->Now();
+    status.offsetUs = g_core->OffsetUs();
     status.peerCount = g_core->Peers(status.peers, kMaxPeers);
     return status;
 }

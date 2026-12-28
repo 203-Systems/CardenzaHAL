@@ -24,6 +24,7 @@ struct Radio {
     bool now = false;      // esp_now_init
     uint8_t channel = 0;
     int ups = 0;
+    int quarterDbm = 80;
     esp_err_t upError = ESP_OK, initError = ESP_OK, sendError = ESP_OK, peerError = ESP_OK;
     esp_now_recv_cb_t received = nullptr;
     esp_now_send_cb_t sent = nullptr;
@@ -202,6 +203,26 @@ void TestSharing()
     ExpectNothingLeft();
 }
 
+// How loud: its own radio takes it, and Net's connection gets full power back.
+void TestPower()
+{
+    Now::Config config;
+    config.powerDbm = 1;
+    assert(Now::Start(config) == Result::Invalid);
+    config.powerDbm = 21;
+    assert(Now::Start(config) == Result::Invalid);
+    g_radio.quarterDbm = 80;
+    config.powerDbm = 7;
+    assert(Now::Start(config) == Result::Ok && g_radio.quarterDbm == 28);
+    Now::Stop();
+    g_radio.netWifi = true;
+    assert(Now::Start(config) == Result::Ok && g_radio.quarterDbm == 28);
+    Now::Stop();
+    assert(g_radio.quarterDbm == 80);
+    g_radio.netWifi = false;
+    ExpectNothingLeft();
+}
+
 void TestFailures()
 {
     g_noMemory = true;
@@ -246,6 +267,12 @@ void TestStopWhileReceiving()
 }  // namespace
 
 // ---- The pretend radio
+esp_err_t esp_wifi_set_max_tx_power(int8_t quarterDbm)
+{
+    assert(g_radio.now || g_radio.netWifi);
+    g_radio.quarterDbm = quarterDbm;
+    return ESP_OK;
+}
 esp_err_t esp_wifi_get_channel(uint8_t* primary, wifi_second_chan_t*) { *primary = g_radio.channel; return ESP_OK; }
 esp_err_t esp_now_init()
 {
@@ -298,6 +325,7 @@ int main()
     TestAlone();
     TestPeers();
     TestSharing();
+    TestPower();
     TestFailures();
     TestStopWhileReceiving();
     std::puts("now: ok");

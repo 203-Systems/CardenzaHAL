@@ -103,6 +103,7 @@ inline BaseType_t xQueueReceive(QueueHandle_t q, void* item, TickType_t wait)
 // ---- Wi-Fi and ESP-NOW (behaviour in now_test.cpp)
 enum wifi_second_chan_t { WIFI_SECOND_CHAN_NONE };
 enum wifi_interface_t { WIFI_IF_STA };
+esp_err_t esp_wifi_set_max_tx_power(int8_t quarterDbm);
 esp_err_t esp_wifi_get_channel(uint8_t* primary, wifi_second_chan_t* second);
 
 #define ESP_NOW_ETH_ALEN 6

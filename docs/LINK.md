@@ -1,0 +1,69 @@
+# 203 Link: devices that play together
+
+[简体中文](LINK.zh-CN.md)
+
+[`net/link.h`](../net/link.h) gives 203 devices near each other one tempo, one beat and one PLAY / STOP. Lay two on each other and they are linked; take them apart and they stay linked, as long as they hear each other. It runs over ESP-NOW ([`net/now.h`](../net/now.h)): no router, no cable, no USB endpoint.
+
+It is off until a firmware calls `Link::Start()`, and not linked into one that never does.
+
+```cpp
+#include "net/link.h"
+namespace Link = CardenzaHAL::Link;
+
+Link::Start("SYNTH 1");                       // while no sound plays: the radio's start takes up to 50 ms
+// every 10 ms, from the firmware's own loop:
+Link::Tick();
+const Link::Status link = Link::GetStatus();  // members, timeline (tempo, playing), peers
+// in the sequencer: when does the next sixteenth fall, on this device's clock (esp_timer_get_time)?
+const int64_t at = Link::TimeOf(nextSixteenth / 4.0);
+
+Link::Play();            // everyone, at beat 0
+Link::StopPlaying();     // everyone
+Link::SetTempo(97500);   // everyone, thousandths of a BPM; the beat goes on where it is
+Link::Leave();           // out of the group, until it is laid on another again
+```
+
+## How it behaves
+
+As Ableton Link: nobody is the master.
+
+- **Tempo**: whoever changes it last sets it for all.
+- **PLAY**: everyone starts at beat 0 together, 80 ms after the key (so that all have heard it); a device by itself at once. A device that comes into a group that plays starts on the next bar line (a bar is 4 beats).
+- **STOP**: everyone. A firmware may keep PLAY and STOP to itself and only follow tempo and beat; it then starts on the shared bar line.
+- **Joining**: two devices that both hear each other as loud as only stacked ones do (`kNearDbm`) for 0.8 s. The one in a group takes the other in, else the one that plays, else the one with the smaller id.
+- **Leaving**: `Leave`, or 3 s without being heard. When the device whose clock the group follows goes, the time goes on.
+- Up to 8 devices.
+
+In a test with 10% of the frames lost the devices' beats were at most 0.15 ms apart, with 30% lost 0.8 ms (`tests/link_test.cpp`, several cores over a pretend air).
+
+## The protocol
+
+For firmwares without this HAL (Matrix OS, others). ESP-NOW broadcasts on channel 1 at 7 dBm, not encrypted; every number little-endian. A frame that is too short, or whose tempo is outside 10 to 999 BPM, is dropped.
+
+Header, 8 bytes: `43 4E 01 00`, then the FNV-1a hash (32 bit) of the text `203Link`.
+
+Beacon, ten times a second and three quick ones 10 ms apart after a change:
+
+| Bytes | |
+| --- | --- |
+| 1 | `42` (B) |
+| 1 | bit 0: playing |
+| 4 | the sender's id: the last four bytes of its Wi-Fi address, the first of them highest; never 0 |
+| 4 | its group, 0: none |
+| 4 | the id it invites into its group, 0: nobody |
+| 4 | when this was sent, on its own clock (us, low 32 bits) |
+| 8 | the same moment in the group's time (us) |
+| 4 | the timeline's revision |
+| 4 | the id that made that revision |
+| 4 | tempo, thousandths of a BPM |
+| 8 | the group's time of beat 0 (us) |
+| 12 | its name, ASCII, zeros after a shorter one |
+| 1 | 0 |
+| 1 | 1: it knows the group's time |
+| 1 | how many echoes follow, 0 to 7 |
+
+An echo, 13 bytes, for every device it hears: that device's id (4), the sent time in its last beacon (4), when that came on this device's clock (4, us, low 32 bits), how loud (1, signed, dBm).
+
+- **Timeline**: the highest revision counts, the higher author id when two are equal. A change raises the revision by one.
+- **Group time**: the clock of the group's member with the smallest id. The others work out how far theirs is from it from the echoes (half the difference of the two ways), take the quickest of the last few round trips, and follow it slowly; more than 20 ms off, at once.
+- **New frame types** take another first byte than `B`; a device drops those it does not know.

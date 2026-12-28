@@ -33,6 +33,10 @@ Now::Stop();
 - **密钥**：两台板子互相 `AddPeer(address, key)`，用同样的 16 个字节，它们之间的消息就加密（最多 6 台这样的，总共最多 19 台）。广播从不加密：收到的内容要当成陌生人的输入，先检查长度。
 - **任务**：任何任务都能调用，中断和音频任务里不要调用。`Send` 从不等 Net；`Start` 和 `Stop` 会等。
 
+## 发射功率
+
+`Config::powerDbm`，2 到 20（默认 20）。两台板子叠在一起时，满功率太近了：20 dBm 时其中一台 400 条一条也没收到，13、7、2 dBm 时全都收到（信号 -12、-17、-24 dBm）。板子会并排放或叠着用的固件，用 7。
+
 ## 只有一个信道
 
 射频同一时间只在一个信道上，板子只有在同一个信道上才听得到对方。
@@ -56,6 +60,14 @@ Now::Stop();
 
 ## 开销
 
-还没有在板子上量过。已知的是：会链接 Wi-Fi 驱动（它的静态内存和代码），射频开着时接收缓冲和它的任务要占内部内存。单独使用时 Now 不启动 lwIP，也不建网络接口，所以比连 Wi-Fi 占得少；连 Wi-Fi 实测是 30 到 39 KB 内部内存（README 的社区在线一节）。队列每条消息约 260 字节，有 PSRAM 时放在 PSRAM。`examples/esp_now` 会打印 `Start` 前后的空闲内部内存。配置选项用 [`examples/launcher_net/sdkconfig.defaults`](../examples/launcher_net/sdkconfig.defaults)。
+用两台板子和 ESP-IDF 5.3.5 量的（2026-12-28）：
+
+| | |
+| --- | --- |
+| 链接进固件 | 比完全没有 Wi-Fi 的固件多约 354 KB 镜像、20 KB 静态内部内存；固件本来就有 Net 时，只多约 15 KB 和 0.7 KB |
+| 启动以后 | 占 22 KB 内部内存，`Stop` 后还回来。开机后第一次 `Start` 约 50 ms（射频要校准），之后每次 14 到 18 ms，占用调用它的那个任务 |
+| 每秒广播十次、也收十次，同时合成器把两个核都用满，周围有 44 个路由器 | 一个核的 2% 到 3% |
+
+队列每条消息约 260 字节，有 PSRAM 时放在 PSRAM。配置选项用 [`examples/launcher_net/sdkconfig.defaults`](../examples/launcher_net/sdkconfig.defaults)。
 
 网页模拟器没有射频：接口都在，`Start` 返回 `Failed`。

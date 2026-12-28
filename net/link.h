@@ -15,8 +15,11 @@
 // Any task may call these but the audio task and interrupts: a lock is held for some microseconds.
 namespace CardenzaHAL::Link {
 
-    // As loud as two Cardenzas hear each other only when one lies on the other.
-    inline constexpr int8_t kNearDbm = -30;
+    // It sends low: at full power a board laid on another overdrives its receiver, which then hears nothing at all.
+    inline constexpr int8_t kPowerDbm = 7;
+    // As loud as two Cardenzas hear each other at that power only when one lies on the other: -17 measured on two
+    // stacked boards (2026-12-28).
+    inline constexpr int8_t kNearDbm = -25;
 
     struct Status {
         bool running = false;
@@ -27,6 +30,7 @@ namespace CardenzaHAL::Link {
         std::size_t members = 0;
         uint32_t joins = 0;    // goes up when this device joins a group or makes one
         Timeline timeline;
+        int64_t offsetUs = 0;  // the group's time less this device's clock
         std::size_t peerCount = 0;
         Peer peers[kMaxPeers];  // every device in range, of this group or not
     };
@@ -45,7 +49,7 @@ namespace CardenzaHAL::Link {
 
     // This device's part of the shared timeline; everyone in the group follows. Alone they set only its own.
     void SetTempo(uint32_t milliBpm);
-    // Beat 0 is kStartLeadMs from now, for everyone.
+    // Beat 0 is kStartLeadMs from now, for everyone; alone it is now.
     void Play();
     void StopPlaying();
     // The beat at a time of esp_timer_get_time, and the time of a beat.

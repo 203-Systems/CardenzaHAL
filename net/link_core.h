@@ -21,7 +21,7 @@ inline constexpr std::size_t kNameBytes = 12;       // of a device's name, zeros
 inline constexpr uint32_t kBeaconEveryMs = 100;
 inline constexpr uint32_t kGoneMs = 3000;           // not heard for this long: out of range or off
 inline constexpr uint32_t kStackMs = 800;           // this near for this long: laid on each other
-inline constexpr uint32_t kStartLeadMs = 80;        // PLAY takes effect this much later, so that all have heard it
+inline constexpr uint32_t kStartLeadMs = 80;        // PLAY takes effect this much later, so that all have heard it (alone: at once)
 inline constexpr double kBeatsPerBar = 4.0;
 
 struct Timeline {
@@ -90,12 +90,12 @@ public:
         timeline_.beatZeroUs = nowUs + offsetUs_ - static_cast<int64_t>(beat * 60e9 / milliBpm);
         Changed();
     }
-    // Everybody starts at beat 0, kStartLeadMs from now.
+    // Everybody starts at beat 0, kStartLeadMs from now; a device by itself at once.
     void Play(int64_t nowUs)
     {
         if (timeline_.playing) return;
         timeline_.playing = true;
-        timeline_.beatZeroUs = nowUs + offsetUs_ + int64_t{kStartLeadMs} * 1000;
+        timeline_.beatZeroUs = nowUs + offsetUs_ + (Members() > 1 ? int64_t{kStartLeadMs} * 1000 : 0);
         Changed();
     }
     void Stop()

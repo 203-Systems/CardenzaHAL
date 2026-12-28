@@ -810,6 +810,12 @@ Public API: [`net/now.h`](net/now.h); guide: [`docs/ESP-NOW.md`](docs/ESP-NOW.md
 
 Small messages (242 bytes) straight from one board to others, with no router and no pairing: `Now::Start()`, `Now::Broadcast(data, length)`, `Now::Send(address, data, length)`, `Now::Receive(message)`, `Now::Stop()`. Off until a firmware calls `Start`, and not linked when it never does. It takes no USB endpoint. It shares the Wi-Fi radio with Net and the presence service and gives way to them; the radio has one channel, so boards hear each other only when all are on the same router or none is connected.
 
+## 203 Link (devices that play together)
+
+Public API: [`net/link.h`](net/link.h); behaviour and the protocol for other firmwares: [`docs/LINK.md`](docs/LINK.md).
+
+Devices laid on each other share one tempo, one beat and one PLAY / STOP over ESP-NOW, with no master: `Link::Start(name)`, `Link::Tick()` from the firmware's loop, `Link::GetStatus()`, `Link::TimeOf(beat)` for the sequencer, `Link::Play()`, `Link::StopPlaying()`, `Link::SetTempo(milliBpm)`, `Link::Leave()`. Off until a firmware calls `Start`, and not linked when it never does. It uses Now, so a firmware has the one or the other.
+
 ## Community presence (reachable while any firmware runs)
 
 Public API: [`net/presence.h`](net/presence.h); its decisions, as plain functions tested on a computer: [`net/presence_logic.h`](net/presence_logic.h).
