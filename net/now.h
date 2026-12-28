@@ -52,6 +52,7 @@ namespace CardenzaHAL::Now {
 
     inline constexpr int8_t kMinPowerDbm = 2;
     inline constexpr int8_t kMaxPowerDbm = 20;
+    inline constexpr int8_t kDefaultPowerDbm = 17;
 
     struct Config {
         // 1-13, used while Net is not connected. The same on every board.
@@ -64,9 +65,9 @@ namespace CardenzaHAL::Now {
         // Messages kept until Receive takes them (about 260 bytes each, PSRAM when there is some); 1-64. When it is
         // full, new ones are dropped (GetStatus().dropped).
         uint8_t queue = 16;
-        // How loud it sends, 2-20 dBm. Boards laid on each other need 13 or less: at 20 the other's receiver is
-        // overdriven and hears nothing at all (measured, docs/ESP-NOW.md). 7 still reaches through a room.
-        int8_t powerDbm = kMaxPowerDbm;
+        // How loud it sends, 2-20 dBm. Not the most: at 20 one of two Cardenzas measured sent frames that nobody
+        // could read, near or far; at 19 and below both were heard alike (docs/ESP-NOW.md).
+        int8_t powerDbm = kDefaultPowerDbm;
     };
     // Ok when it already runs too (the configuration then stays: Stop first to change it); it then tries again to
     // bring back a radio that did not come back.

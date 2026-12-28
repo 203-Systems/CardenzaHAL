@@ -56,7 +56,7 @@ For firmwares without this HAL (Matrix OS, others). ESP-NOW broadcasts on channe
 
 Header, 8 bytes: `43 4E 01 00`, then the FNV-1a hash (32 bit) of the text `203Link`.
 
-Beacon, ten times a second and three quick ones 10 ms apart after a change:
+Beacon, ten times a second and six quick ones 10 ms apart after a change:
 
 | Bytes | |
 | --- | --- |

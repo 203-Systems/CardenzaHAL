@@ -35,7 +35,7 @@ Now::Stop();
 
 ## How loud
 
-`Config::powerDbm`, 2 to 20 (the default). Two boards laid on each other are too close for full power: at 20 dBm one of the two heard none of 400 messages, at 13, 7 and 2 dBm all of them (at -12, -17 and -24 dBm). A firmware whose boards are used side by side or stacked sends at 7.
+`Config::powerDbm`, 2 to 20, 17 by default. Not 20: of two Cardenzas one sent nothing the other could read at 20 dBm, laid on it or 16 cm away, and was heard as well as the other at 19 and below (2026-12-28).
 
 ## One channel
 

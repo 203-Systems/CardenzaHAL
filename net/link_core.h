@@ -22,6 +22,7 @@ inline constexpr std::size_t kNameBytes = 12;       // of a device's name, zeros
 inline constexpr uint32_t kBeaconEveryMs = 100;
 inline constexpr uint32_t kGoneMs = 3000;           // not heard for this long: out of range or off
 inline constexpr uint32_t kStackMs = 800;           // this near for this long: laid on each other
+inline constexpr int kQuickBeacons = 6;             // 10 ms apart after a change: a PLAY, 80 ms ahead, is heard though some are lost
 inline constexpr uint32_t kApartMs = 3000;          // not so near for this long: taken off, a question may come again
 inline constexpr uint32_t kQuietMs = 60000;         // the same after a question nobody answered: two in one pocket
 inline constexpr uint32_t kAskMs = 15000;           // a question, and a yes the other has not answered, last this long
@@ -170,7 +171,7 @@ public:
     uint32_t Waiting() const { return wantId_; }  // said yes to, and not linked yet; 0: nobody
 
     // ---- What goes over the air.
-    // Whether a beacon is due: ten times a second, and three quick ones after a change.
+    // Whether a beacon is due: ten times a second, and some quick ones after a change.
     bool BeaconDue(int64_t nowUs) const
     {
         const int64_t every = urgent_ != 0 ? 10000 : int64_t{kBeaconEveryMs} * 1000;
@@ -339,7 +340,7 @@ private:
     }
     void Soon()
     {
-        urgent_ = 3;
+        urgent_ = kQuickBeacons;
         sentUs_ -= int64_t{kBeaconEveryMs} * 1000;
     }
 

@@ -238,6 +238,28 @@ void TestOneSided()
     assert(Offer(world, 0) == 0 && Offer(world, 1) == 0);
 }
 
+// Three frames of ten lost, and every PLAY is still heard before its beat.
+void TestPlayHeard()
+{
+    World world(3, 0.3);
+    Pair(world, 0, 1);
+    Pair(world, 0, 2);
+    world.Run(1000);
+    int late = 0;
+    for (int i = 0; i < 500; ++i)
+    {
+        world[i % 3].Play(world.Local(i % 3));
+        world.Run(80);
+        for (std::size_t to = 0; to < 3; ++to) late += world[to].Now().playing ? 0 : 1;
+        world.Run(500);
+        world[i % 3].Stop();
+        world.Run(200);
+        for (std::size_t to = 0; to < 3; ++to) assert(!world[to].Now().playing);
+    }
+    std::printf("PLAY, 30%% lost: %d of 1000 not heard in 80 ms\n", late);
+    assert(late <= 5);
+}
+
 void TestInStep(double loss)
 {
     World world(4, loss);
@@ -359,6 +381,7 @@ int main()
     TestPocket();
     TestAsking();
     TestOneSided();
+    TestPlayHeard();
     TestInStep(0);
     TestInStep(0.1);
     TestInStep(0.3);
