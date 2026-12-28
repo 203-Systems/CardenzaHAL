@@ -24,6 +24,7 @@ if(COMMAND idf_component_register)
             net/http_request.cpp
             net/launcher_settings.cpp
             net/net.cpp
+            net/now.cpp
             net/presence.cpp
             net/presence_logic.cpp
             screenshot/card.cpp

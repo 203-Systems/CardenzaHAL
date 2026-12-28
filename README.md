@@ -804,6 +804,12 @@ Certificate dates are not checked (`CONFIG_MBEDTLS_HAVE_TIME_DATE` stays off: th
 
 **Limits.** 2.4 GHz networks with a password (WPA, WPA2, WPA3-Personal) or open; no enterprise networks; a hidden network is reached only as the last network (a scan cannot name it). No redirects, no keep-alive (one connection per request), no proxies, no HTTP/2. Trust comes from ESP-IDF 5.3's bundle only: Let's Encrypt's newer roots (YR, YE) are not in it, and sites under them work while they send the chain cross-signed by ISRG Root X1 (as they do in 2026). The response body is only what fits the caller's buffer.
 
+## ESP-NOW (board to board)
+
+Public API: [`net/now.h`](net/now.h); guide: [`docs/ESP-NOW.md`](docs/ESP-NOW.md).
+
+Small messages (242 bytes) straight from one board to others, with no router and no pairing: `Now::Start()`, `Now::Broadcast(data, length)`, `Now::Send(address, data, length)`, `Now::Receive(message)`, `Now::Stop()`. Off until a firmware calls `Start`, and not linked when it never does. It takes no USB endpoint. It shares the Wi-Fi radio with Net and the presence service and gives way to them; the radio has one channel, so boards hear each other only when all are on the same router or none is connected.
+
 ## Community presence (reachable while any firmware runs)
 
 Public API: [`net/presence.h`](net/presence.h); its decisions, as plain functions tested on a computer: [`net/presence_logic.h`](net/presence_logic.h).
@@ -866,7 +872,7 @@ Use [`board/pins.h`](board/pins.h) as the source for GPIO assignments. Avoid rec
 | GPIO47/48/21 | Key LED enable / clock / data |
 | GPIO0 | HOME button (the side key; a press opens the system menu) and ROM boot selection |
 | Internal USB PHY | USB device or USB-Serial-JTAG |
-| Wi-Fi radio | Net: the firmware between `Connect` and `Disconnect`, and the presence service while it runs (`Presence::Enable(false)` before running Wi-Fi yourself) |
+| Wi-Fi radio | Net: the firmware between `Connect` and `Disconnect`, and the presence service while it runs (`Presence::Enable(false)` before running Wi-Fi yourself); Now (`net/now.h`) beside them, or alone |
 
 ## Board defaults, partitions and flashing
 
@@ -915,6 +921,7 @@ cardenza_target_build_info(${COMPONENT_LIB} ${PROJECT_DIR} HEADER MyBuildInfo.h 
 - [`examples/psram_heap`](examples/psram_heap): a small firmware that adds the PSRAM to the heap only for code that asks for it, and replaces `new` so a failed allocation is a null pointer instead of a reboot. `idf.py -C examples/psram_heap build`.
 - [`examples/launcher_net`](examples/launcher_net): reads the Launcher's settings, joins its Wi-Fi, makes one HTTPS request and takes everything down, logging time and RAM at each step; its `sdkconfig.defaults` is the reference set of options for a firmware using Net. `idf.py -C examples/launcher_net build`.
 - [`examples/community_presence`](examples/community_presence): `CardenzaHAL::Init()` with the presence service, a handover hook, the service's state in the log. `idf.py -C examples/community_presence build`.
+- [`examples/esp_now`](examples/esp_now): ESP-NOW between boards (`net/now.h`): a key held on one lights on all of them; the log has the channel, the counts and the internal RAM. `idf.py -C examples/esp_now build`.
 - [`examples/hal_check`](examples/hal_check): the board through the HAL, key by key: every key's cell and LED, a tone per held key from an audio task, HOME. It builds for the board and for the browser alike.
 - [`examples/sample_check`](examples/sample_check): the sample library (docs/SAMPLES.md) on every file in `/sdcard/Apps/sample_check/Samples`: probed, loaded into PSRAM, streamed from its middle and its start, one transcoded, each step timed with the RAM it left; and a WAV made in memory, for a board without a card. It builds for the board and for the browser (CI boots it with the library's test files on the card). `idf.py -C examples/sample_check build`.
 - [`examples/usb_network`](examples/usb_network): the board as a USB network adapter (`usb/network.h`): a page at <http://cardenza.local> with the board's information and the link, live; any key switches to the uplink mode (the computer's shared internet) and fetches a page through it, and back. The screen's colour is the state (grey: off, amber: waiting for the computer, green: device mode ready, blue: uplink ready, a white bar: the fetch worked). `idf.py -C examples/usb_network build`.
