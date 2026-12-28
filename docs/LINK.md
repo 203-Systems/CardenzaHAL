@@ -43,20 +43,37 @@ As Ableton Link: nobody is the master.
 - A device that was switched off is linked anew.
 - Up to 8 devices.
 
-| Two Cardenzas at 7 dBm (2026-12-28) | |
+| Two Cardenzas at 17 dBm (2026-12-28) | |
 | --- | --- |
-| stacked | -12 dBm both ways, single frames -19 to -11 |
-| side by side, the two chips about 16 cm apart | -25 and -26 dBm, single frames -32 to -25 |
+| stacked | about -1 dBm (-6 measured at 13 dBm, +2 at 20) |
+| side by side, the two chips about 16 cm apart | -15 to -17 dBm |
+| 5 m apart in a room, one on a power bank | -53 to -59 dBm |
 
-In a test with 10% of the frames lost the devices' beats were well under 1 ms apart, with 30% lost too (`tests/link_test.cpp`, several cores over a pretend air).
+## When frames get lost
+
+The channel is shared with every Wi-Fi around. Over 40 minutes at 5 m 7% of the frames were lost at 17 dBm (25% in the worst 10 s, never more than 4 in a row) and 16% at 7 dBm (46%, up to 8 in a row), with the boards unmoved. So nothing here counts on a single frame:
+
+- What does not change is said ten times a second.
+- **A change** (tempo, PLAY, STOP) goes out twice at once and then every 10 ms until every device of the group shows it in its own beacon. A device that takes one over says so at once, and again as long as the one who made it has not heard. `Status::changeMs` is how long the last one took.
+- A firmware's loop that comes round late makes up for it, up to 3 beacons at once.
+- A PLAY has 80 ms to arrive. Take one that comes a little late too: Cardenza Synth starts up to 40 ms after a bar line and catches up, and waits for the next one only after that.
+
+| `tests/link_test.cpp`: three devices, loops of 10 to 40 ms, 3000 PLAYs heard by another | after their beat | more than 40 ms after |
+| --- | --- | --- |
+| nothing lost | 0 | 0 |
+| 15% lost | 2 | 0 |
+| 50% lost | 99 | 8 |
+| the channel taken for up to 40 ms at a time, half of the time | 167 | 14 |
+
+No change was missed in any of them, and the devices' beats stayed well under 1 ms apart with 30% lost.
 
 ## The protocol
 
-For firmwares without this HAL (Matrix OS, others). ESP-NOW broadcasts on channel 1 at 7 dBm, not encrypted; every number little-endian. A frame that is too short, or whose tempo is outside 10 to 999 BPM, is dropped.
+For firmwares without this HAL (Matrix OS, others). ESP-NOW broadcasts at 1 Mbit/s on channel 1 at 17 dBm, not encrypted; every number little-endian. A frame that is too short, or whose tempo is outside 10 to 999 BPM, is dropped.
 
 Header, 8 bytes: `43 4E 01 00`, then the FNV-1a hash (32 bit) of the text `203Link`.
 
-Beacon, ten times a second and six quick ones 10 ms apart after a change:
+Beacon, every 90 to 110 ms (at random, so that nothing regular hits every one), and quick ones after a change (below):
 
 | Bytes | |
 | --- | --- |
@@ -81,6 +98,7 @@ That is 63 bytes. Then an echo, 13 bytes, for every device it hears: that device
 
 - **Joining**: a device takes another's group only when both name each other here and that group is not 0. The one that stays (in a group, else playing, else the smaller id) makes a group when it has none and names the other until it sees it in there.
 - **Timeline**: the highest revision counts, the higher author id when two are equal. A change raises the revision by one.
+- **After a change** its author sends a beacon every 10 ms (every 30 ms after 0.2 s) until the last beacon of every device of the group has that revision and author, for 1 s at most and three times at least. Whoever takes a newer timeline over sends a beacon at once. When a beacon of the author then still echoes an older one of its beacons (or none), it sends one more.
 - **Group time**: the clock of the group's member with the smallest id. The others work out how far theirs is from it from the echoes (half the difference of the two ways), take the quickest of the last few round trips, and follow it slowly; more than 20 ms off, at once.
 - **Later versions** may add bytes after the echoes: pass over them. A time more than 2^50 us from 0 is none: drop the frame.
 - **New frame types** take another first byte than `B`; a device drops those it does not know.

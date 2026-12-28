@@ -8,6 +8,9 @@
 //   theirs is from it (the beacons carry when they were sent and when the others' came: the way there and back) and
 //   follow it slowly. When that member goes, the next one's time goes on where it was.
 // - the timeline (tempo, where beat 0 was, playing or not) has a revision: a change raises it, the highest one wins.
+//   Who made it says it again every 10 ms until every device of the group shows it in its own beacon, and a device
+//   that is told anew what it knows already answers at once: frames get lost (another radio on the channel), a change
+//   does not.
 // - the group: two devices are linked when both agree to it (Agree), never by themselves. Laid on each other they hear
 //   each other far louder than any others do: after kStackMs of that each has a question for its user (Offer), as it has
 //   when the other asks. Of the two the one in a group takes the other in, else the one that plays, else the smaller id.
@@ -22,7 +25,13 @@ inline constexpr std::size_t kNameBytes = 12;       // of a device's name, zeros
 inline constexpr uint32_t kBeaconEveryMs = 100;
 inline constexpr uint32_t kGoneMs = 3000;           // not heard for this long: out of range or off
 inline constexpr uint32_t kStackMs = 800;           // this near for this long: laid on each other
-inline constexpr int kQuickBeacons = 6;             // 10 ms apart after a change: a PLAY, 80 ms ahead, is heard though some are lost
+inline constexpr uint32_t kBeaconSpreadMs = 10;     // sooner or later than that, so that nothing regular hits every one
+inline constexpr int kQuickBeacons = 3;             // at least this many after a change, kQuickEveryMs apart
+inline constexpr uint32_t kQuickEveryMs = 10;
+inline constexpr int kBeaconsAtOnce = 3;            // a loop that comes round late makes up for what it missed
+inline constexpr uint32_t kPressMs = 1000;          // a change goes on being said until all have it, this long at most
+inline constexpr uint32_t kPressFastMs = 200;       // from then on less often
+inline constexpr uint32_t kPressSlowEveryMs = 30;
 inline constexpr uint32_t kApartMs = 3000;          // not so near for this long: taken off, a question may come again
 inline constexpr uint32_t kQuietMs = 60000;         // the same after a question nobody answered: two in one pocket
 inline constexpr uint32_t kAskMs = 15000;           // a question, and a yes the other has not answered, last this long
@@ -115,6 +124,7 @@ public:
     }
     void Leave()
     {
+        pressing_ = unheard_ = false;
         group_ = 0;
         synced_ = false;
         wantId_ = 0;
@@ -171,12 +181,9 @@ public:
     uint32_t Waiting() const { return wantId_; }  // said yes to, and not linked yet; 0: nobody
 
     // ---- What goes over the air.
-    // Whether a beacon is due: ten times a second, and some quick ones after a change.
-    bool BeaconDue(int64_t nowUs) const
-    {
-        const int64_t every = urgent_ != 0 ? 10000 : int64_t{kBeaconEveryMs} * 1000;
-        return nowUs - sentUs_ >= every;
-    }
+    // Whether a beacon is due: ten times a second, and quick ones after a change. After a loop that came round late more
+    // than one is: a firmware sends up to kBeaconsAtOnce, each made anew.
+    bool BeaconDue(int64_t nowUs) const { return nowUs >= dueUs_; }
     static constexpr std::size_t kHeadBytes = 63;
     static constexpr std::size_t kEchoBytes = 13;
     static constexpr std::size_t kBeaconBytes = kHeadBytes + kMaxPeers * kEchoBytes;
@@ -185,7 +192,12 @@ public:
     {
         Forget(nowUs);
         sentUs_ = nowUs;
+        if (unheard_ && !told_) { told_ = true; toldUs_ = static_cast<uint32_t>(nowUs); }
         if (urgent_ != 0) --urgent_;
+        if (pressing_ && pressSinceUs_ < 0) pressSinceUs_ = nowUs;
+        SettleChange(nowUs);
+        if (pressing_ && nowUs - pressSinceUs_ > int64_t{kPressMs} * 1000) pressing_ = false;
+        dueUs_ = NextDue(nowUs);
         if (nowUs > wantUntilUs_) wantId_ = 0;
         if (nowUs > refuseUntilUs_) refuseId_ = 0;
         const bool refusing = refuseId_ != 0;
@@ -261,12 +273,15 @@ public:
         std::memcpy(peer.name, name, kNameBytes);
         for (char& c : peer.name) c = c != 0 && (c < ' ' || c > '~') ? '?' : c;
         peer.group = group;
+        slot->revision = theirs.revision;
+        slot->author = theirs.author;
         peer.rssi = isNew ? rssi : static_cast<int8_t>((peer.rssi * 3 + rssi) / 4);
         peer.heardUs = atUs;
         slot->theirSentUs = sentUs;
 
         // Their echo of this device's last beacon: the way there and back.
         int64_t roundTripUs = -1;
+        bool heardSinceTold = false;
         peer.rssiThere = -127;
         const uint8_t* echo = data + kHeadBytes;
         for (std::size_t i = 0; i < echoes; ++i, echo += kEchoBytes)
@@ -276,6 +291,7 @@ public:
             const uint32_t mySentUs = static_cast<uint32_t>(Get(e, 4));
             const uint32_t theirHeardUs = static_cast<uint32_t>(Get(e, 4));
             peer.rssiThere = static_cast<int8_t>(*e);
+            heardSinceTold = told_ && static_cast<int32_t>(mySentUs - toldUs_) >= 0;
             // Each half has the two clocks' difference in it, with opposite signs.
             const uint32_t both = (theirHeardUs - mySentUs) + (static_cast<uint32_t>(atUs) - sentUs);
             if (both < 50000) roundTripUs = both;
@@ -294,19 +310,36 @@ public:
         if (wantId_ == id && group_ != 0 && group == group_) wantId_ = 0;  // done
         if (wantId_ == id && peer.asks) Join(peer, theirs, atUs, random);
         if (group_ == 0 || group != group_) return;
-        if (theirs.NewerThan(timeline_)) timeline_ = theirs;
+        if (theirs.NewerThan(timeline_))
+        {
+            timeline_ = theirs;
+            pressing_ = false;
+            Taken();
+            dueUs_ = AtOnce(atUs);
+        }
+        else if (unheard_ && id == timeline_.author && !timeline_.NewerThan(theirs))
+        {
+            // Told again by the one who changed it: it goes on until it hears that this device knows.
+            if (heardSinceTold) unheard_ = false;
+            else if (atUs - sentUs_ >= int64_t{kQuickEveryMs} * 500) dueUs_ = AtOnce(atUs);
+        }
+        SettleChange(atUs);
         if (id != Reference() || !inStep || roundTripUs < 0) return;
         Follow(*slot, groupUs + roundTripUs / 2 - atUs, roundTripUs);
     }
 
     uint32_t Joins() const { return joins_; }      // times this device joined a group or made one: something to show
     int64_t OffsetUs() const { return offsetUs_; }  // the group's time less this device's
+    // How long this device's last change took until every other of the group was heard to have it; -1: it has not been.
+    int32_t ChangeMs() const { return changeMs_; }
 
 private:
     static constexpr std::size_t kSamples = 8;
     struct Slot {
         Peer peer;
         uint32_t theirSentUs = 0;
+        uint32_t revision = 0;     // the timeline it had in its last beacon
+        uint32_t author = 0;
         int64_t nearSinceUs = 0;
         int64_t lastNearUs = 0;
         bool laid = false;         // was laid on this one, which is still to be answered
@@ -336,12 +369,48 @@ private:
     {
         ++timeline_.revision;
         timeline_.author = id_;
+        pressing_ = true;
+        pressSinceUs_ = -1;
+        changeMs_ = -1;
+        unheard_ = false;
         Soon();
     }
     void Soon()
     {
         urgent_ = kQuickBeacons;
-        sentUs_ -= int64_t{kBeaconEveryMs} * 1000;
+        dueUs_ = kNow;
+    }
+    // Another's timeline is this device's now: its author is to hear so.
+    void Taken()
+    {
+        unheard_ = true;
+        told_ = false;
+    }
+    int64_t AtOnce(int64_t nowUs) const { return dueUs_ < nowUs ? dueUs_ : nowUs; }
+    int64_t NextDue(int64_t nowUs)
+    {
+        if (urgent_ == 0 && !pressing_)
+        {
+            mix_ ^= mix_ << 13;
+            mix_ ^= mix_ >> 17;
+            mix_ ^= mix_ << 5;
+            return nowUs + (int64_t{kBeaconEveryMs - kBeaconSpreadMs} + mix_ % (2 * kBeaconSpreadMs + 1)) * 1000;
+        }
+        const bool slow = urgent_ == 0 && nowUs - pressSinceUs_ >= int64_t{kPressFastMs} * 1000;
+        const int64_t every = int64_t{slow ? kPressSlowEveryMs : kQuickEveryMs} * 1000;
+        // A change goes out twice at once: this device's loop may take a while to come round again.
+        if (dueUs_ == kNow && pressing_) return nowUs;
+        const int64_t missed = nowUs - int64_t{kBeaconsAtOnce - 1} * every;
+        return (dueUs_ > nowUs || dueUs_ == kNow ? nowUs : dueUs_ < missed ? missed : dueUs_) + every;
+    }
+    void SettleChange(int64_t nowUs)
+    {
+        if (!pressing_) return;
+        for (const Slot& slot : slots_)
+            if (slot.peer.id != 0 && group_ != 0 && slot.peer.group == group_ &&
+                (slot.revision != timeline_.revision || slot.author != timeline_.author)) return;
+        pressing_ = false;
+        changeMs_ = pressSinceUs_ < 0 ? 0 : static_cast<int32_t>((nowUs - pressSinceUs_) / 1000);
     }
 
     Slot* Find(uint32_t id)
@@ -434,6 +503,8 @@ private:
         synced_ = false;
         wantId_ = 0;
         timeline_ = theirs;
+        pressing_ = false;
+        Taken();
         ++joins_;
         for (Slot& other : slots_) other.samples = 0;
         Soon();
@@ -463,8 +534,17 @@ private:
     int64_t offsetUs_ = 0;
     Timeline timeline_;
     Slot slots_[kMaxPeers];
+    static constexpr int64_t kNow = INT64_MIN;
     int64_t sentUs_ = -1000000;
+    int64_t dueUs_ = kNow;        // the next beacon
     int urgent_ = 0;
+    uint32_t mix_ = id_ != 0 ? id_ : 1;
+    bool pressing_ = false;       // this device's change, until all have it
+    int64_t pressSinceUs_ = -1;   // its first beacon
+    int32_t changeMs_ = -1;
+    bool unheard_ = false;        // another's change taken over, its author has not been heard to know
+    bool told_ = false;           // a beacon said so since, the first at toldUs_
+    uint32_t toldUs_ = 0;
     uint32_t wantId_ = 0;  // agreed to; goes out in every beacon
     int64_t wantUntilUs_ = 0;
     uint32_t refuseId_ = 0;

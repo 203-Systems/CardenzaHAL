@@ -66,7 +66,7 @@ namespace CardenzaHAL::Now {
         // full, new ones are dropped (GetStatus().dropped).
         uint8_t queue = 16;
         // How loud it sends, 2-20 dBm. Not the most: at 20 one of two Cardenzas measured sent frames that nobody
-        // could read, near or far; at 19 and below both were heard alike (docs/ESP-NOW.md).
+        // could read, near or far; at 17 and below both were heard alike (docs/ESP-NOW.md).
         int8_t powerDbm = kDefaultPowerDbm;
     };
     // Ok when it already runs too (the configuration then stays: Stop first to change it); it then tries again to

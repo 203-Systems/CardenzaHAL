@@ -13,6 +13,8 @@ namespace {
 
 std::mutex g_mutex;  // g_core
 Core* g_core = nullptr;
+// Eight devices for some 300 ms in which the firmware's loop does not come round.
+constexpr uint8_t kQueue = 32;
 
 uint32_t OwnId()
 {
@@ -32,6 +34,7 @@ bool Start(const char* name)
     Now::Config config;
     config.group = "203Link";
     config.powerDbm = kPowerDbm;
+    config.queue = kQueue;
     if (Now::Start(config) != Now::Result::Ok) return false;
     g_core = new (std::nothrow) Core(OwnId(), name, kNearDbm);
     if (g_core == nullptr) Now::Stop();
@@ -58,14 +61,16 @@ void Tick()
     std::lock_guard<std::mutex> lock(g_mutex);
     if (g_core == nullptr) return;
     Now::Message message;
-    for (int i = 0; i < 16 && Now::Receive(message); ++i)
+    for (int i = 0; i < kQueue && Now::Receive(message); ++i)
         g_core->Hear(message.data, message.length, message.rssi, message.atUs, esp_random());
-    if (!g_core->BeaconDue(esp_timer_get_time())) return;
     uint8_t beacon[Core::kBeaconBytes];
     static_assert(Core::kBeaconBytes <= Now::kMaxData);
-    // Sent at once: the time in it is this call's.
-    const std::size_t length = g_core->MakeBeacon(esp_timer_get_time(), beacon);
-    Now::Broadcast(beacon, length);
+    for (int i = 0; i < kBeaconsAtOnce && g_core->BeaconDue(esp_timer_get_time()); ++i)
+    {
+        // Sent at once: the time in it is this call's.
+        const std::size_t length = g_core->MakeBeacon(esp_timer_get_time(), beacon);
+        Now::Broadcast(beacon, length);
+    }
 }
 
 Status GetStatus()
@@ -82,6 +87,7 @@ Status GetStatus()
     status.joins = g_core->Joins();
     status.timeline = g_core->Now();
     status.offsetUs = g_core->OffsetUs();
+    status.changeMs = g_core->ChangeMs();
     status.offer = g_core->Offer(esp_timer_get_time());
     status.waiting = g_core->Waiting();
     status.peerCount = g_core->Peers(status.peers, kMaxPeers);

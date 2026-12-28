@@ -35,7 +35,7 @@ Now::Stop();
 
 ## How loud
 
-`Config::powerDbm`, 2 to 20, 17 by default. Not 20: of two Cardenzas one sent nothing the other could read at 20 dBm, laid on it or 16 cm away, and was heard as well as the other at 19 and below (2026-12-28).
+`Config::powerDbm`, 2 to 20, 17 by default. Not 20: of two Cardenzas one sent next to nothing the other could read at 20 dBm, laid on it, 16 cm or 5 m away; at 19 it was now and then heard less well than the other, at 17 and below as well (2026-12-28).
 
 ## One channel
 
