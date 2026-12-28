@@ -46,7 +46,7 @@ As Ableton Link: nobody is the master.
 | Two Cardenzas at 7 dBm (2026-12-28) | |
 | --- | --- |
 | stacked | -12 dBm both ways, single frames -19 to -11 |
-| side by side, 2-3 cm between them | -25 and -26 dBm, single frames -32 to -25 |
+| side by side, the two chips about 16 cm apart | -25 and -26 dBm, single frames -32 to -25 |
 
 In a test with 10% of the frames lost the devices' beats were well under 1 ms apart, with 30% lost too (`tests/link_test.cpp`, several cores over a pretend air).
 

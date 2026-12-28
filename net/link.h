@@ -19,7 +19,7 @@ namespace CardenzaHAL::Link {
     // It sends low: at full power a board laid on another overdrives its receiver, which then hears nothing at all.
     inline constexpr int8_t kPowerDbm = 7;
     // As loud as two Cardenzas hear each other at that power only when one lies on the other. Measured on two boards
-    // (2026-12-28): stacked -12 both ways, the faintest of some thousand frames -19; side by side, 2-3 cm between them,
+    // (2026-12-28): stacked -12 both ways, the faintest of some thousand frames -19; side by side, the chips 16 cm apart,
     // -25 and -26. Other angles, hands and cases were not measured, which is one more reason to ask.
     inline constexpr int8_t kNearDbm = -18;
 
