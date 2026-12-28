@@ -88,6 +88,8 @@ inline void* heap_caps_calloc(std::size_t count, std::size_t size, std::uint32_t
 }
 constexpr int ESP_RST_POWERON = 1, ESP_RST_SW = 3;
 inline int esp_reset_reason() { return Fake::resetReason; }
+using esp_reset_reason_t = int;
+using esp_sleep_wakeup_cause_t = int;
 
 using BaseType_t = int;
 using UBaseType_t = unsigned;

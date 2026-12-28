@@ -11,8 +11,7 @@
 namespace Link = CardenzaHAL::Link;
 
 Link::Start("SYNTH 1");                       // 没有声音在播的时候调用：射频启动最多要 50 ms
-// 每 10 ms 一次，在固件自己的循环里：
-Link::Tick();
+// 在固件自己的循环里：
 const Link::Status link = Link::GetStatus();  // 几台、时间线（速度、是否在播）、附近的设备
 // 音序器里：下一个十六分音符落在本机时钟（esp_timer_get_time）的什么时候？
 const int64_t at = Link::TimeOf(nextSixteenth / 4.0);
@@ -55,7 +54,7 @@ Link::Agree(link.peers[i].id);                // 去问对方的用户；对方�
 
 - 不变的内容每秒说十次。
 - **改动**（速度、PLAY、STOP）先连发两次，然后每 10 ms 说一次，直到组里每台设备的信标里都有它。接受改动的设备马上回一声；只要改动的那台还没听到，就继续回。`Status::changeMs` 是最近一次改动用了多久。
-- 固件的循环来晚了会补上，一次最多补到 3 个信标。
+- 收和发有自己的任务，排在固件的界面之上（优先级 8，核 0，4 KB 的栈在有 PSRAM 时放在 PSRAM）：固件忙着载入工程时也不会断开。轮到得晚了会补上，一次最多补到 3 个信标。
 - PLAY 有 80 ms 的时间到达。晚一点点的也要接受：Cardenza Synth 在小节线后 40 ms 以内仍然开始并追上，再晚才等下一条小节线。
 
 | `tests/link_test.cpp`：三台设备，循环 10 到 40 ms，别的设备听到的 3000 次 PLAY | 过了拍子才到 | 晚 40 ms 以上 |

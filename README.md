@@ -814,7 +814,7 @@ Small messages (242 bytes) straight from one board to others, with no router and
 
 Public API: [`net/link.h`](net/link.h); behaviour and the protocol for other firmwares: [`docs/LINK.md`](docs/LINK.md).
 
-Devices whose users both say yes (asked when one is laid on the other, or chosen from a list) share one tempo, one beat and one PLAY / STOP over ESP-NOW, with no master: `Link::Start(name)`, `Link::Tick()` from the firmware's loop, `Link::GetStatus()`, `Link::TimeOf(beat)` for the sequencer, `Link::Play()`, `Link::StopPlaying()`, `Link::SetTempo(milliBpm)`, `Link::Agree(id)`, `Link::Refuse(id)`, `Link::Leave()`. Off until a firmware calls `Start`, and not linked when it never does. It uses Now, so a firmware has the one or the other.
+Devices whose users both say yes (asked when one is laid on the other, or chosen from a list) share one tempo, one beat and one PLAY / STOP over ESP-NOW, with no master: `Link::Start(name)`, `Link::GetStatus()`, `Link::TimeOf(beat)` for the sequencer, `Link::Play()`, `Link::StopPlaying()`, `Link::SetTempo(milliBpm)`, `Link::Agree(id)`, `Link::Refuse(id)`, `Link::Leave()`. Off until a firmware calls `Start`, and not linked when it never does. It uses Now, so a firmware has the one or the other.
 
 ## Community presence (reachable while any firmware runs)
 
@@ -905,6 +905,12 @@ Command-line tools for the computer the board is plugged into (Python 3, no boar
 - [`tools/cardenza_usb.py`](tools/cardenza_usb.py): the host side of `usb/usb.h`. `list` shows the board's HID, MIDI and audio devices; `command identify|reboot|launcher|download` restarts it (into the Launcher, or into ROM download mode, the way to flash a firmware that runs USB and so has no serial port); `console <seconds>` prints its console and log; `app <text>` talks to the firmware's own app channel. A firmware's own tool can import it. Needs `pip install hidapi`; MIDI goes through macOS CoreMIDI.
 - [`tools/cardenza_flash.py`](tools/cardenza_flash.py): flashes a build without erasing the Launcher (above).
 - [`tools/check_submodule.py`](tools/check_submodule.py): for a firmware that has the HAL as a git submodule, fails when the HAL has local changes or sits on a commit upstream `main` does not have, and makes pushes from it impossible. Run it before every build, so HAL changes are made upstream and every firmware gets the same HAL.
+
+## The chip: ID, part, memory
+
+Public API: [`chip/chip.h`](chip/chip.h); guide: [`docs/CHIP.md`](docs/CHIP.md).
+
+`Chip::Get()` has everything the board can say about itself: the chip's unique 128-bit ID (`IdText` writes it as a UUID is written), the factory's MAC, the part ("ESP32-S3R2") and its revision, the flash and PSRAM, what the eFuses lock. `Chip::Address(...)` gives the addresses on each network, `Chip::ResetName(...)` why the board started, `Chip::CpuMhz()` and `Chip::Temperature(...)` how it runs. It is the HAL's lowest layer: only ESP-IDF below it, and every other module asks it.
 
 ## Version and build information
 

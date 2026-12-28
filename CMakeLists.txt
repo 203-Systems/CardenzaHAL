@@ -22,6 +22,7 @@ if(COMMAND idf_component_register)
             mic/mic.cpp
             net/connect_order.cpp
             net/http_request.cpp
+            chip/chip.cpp
             net/launcher_settings.cpp
             net/link.cpp
             net/net.cpp
@@ -91,6 +92,8 @@ if(COMMAND idf_component_register)
             espressif__tinyusb
         PRIV_REQUIRES
             esp_app_format
+            # The chip's facts (chip/chip.cpp): its eFuses; the flash chip and the temperature sensor.
+            efuse
             esp_hw_support
             esp_rom
             log

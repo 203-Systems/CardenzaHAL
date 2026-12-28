@@ -10,7 +10,6 @@
 #include <esp_app_desc.h>
 #include <esp_attr.h>
 #include <esp_log.h>
-#include <esp_mac.h>
 #include <esp_private/usb_phy.h>
 #include <esp_system.h>
 #include <esp_timer.h>
@@ -22,6 +21,7 @@
 #include <soc/rtc_cntl_struct.h>
 
 #include "hooks/hooks.h"
+#include "chip/chip.h"
 #include "system/launcher.h"
 #include "system/settings.h"
 #include "usb/dev_logic.h"
@@ -1185,9 +1185,7 @@ bool Start(const Config& config, int64_t connectAfterUs)
         return false;
     }
     if (g_midiTx == nullptr) g_midiTx = xSemaphoreCreateMutex();
-    uint8_t mac[6] = {};
-    esp_efuse_mac_get_default(mac);
-    Logic::SerialNumber(mac, g_serial);
+    Logic::SerialNumber(Chip::Get().mac, g_serial);
     if (!Apply(config, Asked(config), Logic::Classes{}, true)) return false;
 
     usb_phy_config_t phy = {};
@@ -1528,11 +1526,7 @@ Identity CurrentIdentity()
     identity.vendorId = g_config.vendorId;
     identity.productId = g_config.productId;
     if (g_serial[0] == '\0')
-    {
-        uint8_t mac[6] = {};
-        esp_efuse_mac_get_default(mac);
-        Logic::SerialNumber(mac, identity.serialNumber);
-    }
+        Logic::SerialNumber(Chip::Get().mac, identity.serialNumber);
     else
         std::memcpy(identity.serialNumber, g_serial, sizeof(identity.serialNumber));
     identity.classes = g_classes;

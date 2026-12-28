@@ -45,13 +45,9 @@ inline void heap_caps_free(void* block)
     std::free(block);
 }
 
-#define ESP_MAC_WIFI_STA 0
-inline esp_err_t esp_read_mac(uint8_t* mac, int)
-{
-    const uint8_t mine[6] = {0x70, 0xAF, 0x09, 1, 2, 3};
-    std::memcpy(mac, mine, 6);
-    return ESP_OK;
-}
+// esp_system.h, esp_sleep.h: what chip/chip.h names. Chip::Address itself is in now_test.cpp.
+using esp_reset_reason_t = int;
+using esp_sleep_wakeup_cause_t = int;
 
 // ---- FreeRTOS
 using TickType_t = uint32_t;

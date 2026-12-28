@@ -4,6 +4,8 @@
 #   the key-count guard, LED frames, the backlight curve).
 # - key_legends_test: keyboard/legends.h, the key caps' legends.
 # - net_test: the pure parts of net/ (the Launcher's settings format, request checks, connect order).
+# - chip_test: the chip's facts (chip/chip.cpp, chip/text.h) over a pretend chip (chip_fakes/); chip_layer_test.py:
+#   chip/ includes no other module, and no other module reads the chip's identity itself.
 # - now_test: ESP-NOW (net/now.h): its frames, and net/now.cpp over a pretend radio (now_fakes/).
 # - link_test: 203 Link (net/link_core.h): devices with clocks of their own over an air that delays, loses, doubles.
 # - presence_test: the presence service's decisions (net/presence_logic.h) and the Launcher's restart ticket.
@@ -127,9 +129,22 @@ add_executable(CardenzaNetTests net_test.cpp
 target_include_directories(CardenzaNetTests PRIVATE ${hal_root})
 add_test(NAME CardenzaNetTests COMMAND CardenzaNetTests)
 
+# chip/chip.cpp and chip/text.h: who the device is and what it is made of, over a pretend chip; and that chip/ stays
+# the lowest layer (chip_layer_test.py).
+set(chip_fake_include ${CMAKE_CURRENT_BINARY_DIR}/chip-headers)
+foreach(header esp_chip_info.h esp_efuse.h esp_efuse_table.h esp_flash.h esp_mac.h esp_psram.h esp_rom_sys.h esp_sleep.h
+    esp_system.h sdkconfig.h spi_flash_chip_driver.h driver/temperature_sensor.h)
+  file(WRITE ${chip_fake_include}/${header} "#pragma once\n#include \"chip_stub.h\"\n")
+endforeach()
+add_executable(CardenzaChipTests chip_test.cpp ${hal_root}/chip/chip.cpp ${cardenza_test_guard})
+target_include_directories(CardenzaChipTests PRIVATE ${chip_fake_include} ${CMAKE_CURRENT_SOURCE_DIR}/chip_fakes ${hal_root})
+foreach(case board bare unreadable text)
+  add_test(NAME CardenzaChip_${case} COMMAND CardenzaChipTests ${case})
+endforeach()
+
 # net/now_logic.h and net/now.cpp: ESP-NOW's frames, peers, queue, and giving way to Net, over a pretend radio.
 set(now_fake_include ${CMAKE_CURRENT_BINARY_DIR}/now-headers)
-foreach(header esp_err.h esp_heap_caps.h esp_log.h esp_mac.h esp_now.h esp_timer.h esp_wifi.h
+foreach(header esp_err.h esp_heap_caps.h esp_log.h esp_now.h esp_sleep.h esp_system.h esp_timer.h esp_wifi.h
     freertos/FreeRTOS.h freertos/queue.h freertos/task.h)
   file(WRITE ${now_fake_include}/${header} "#pragma once\n#include \"now_stub.h\"\n")
 endforeach()
@@ -249,6 +264,7 @@ add_test(NAME CardenzaBuildInfoTests COMMAND ${CMAKE_COMMAND} -DWORK=${CMAKE_CUR
 # tools/cardenza_flash.py: partition tables, the Launcher on a board, build tables that would overwrite it.
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+  add_test(NAME CardenzaChipLayerTests COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/chip_layer_test.py)
   add_test(NAME CardenzaFlashToolTests COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/flash_tool_test.py)
   # tools/cardenza_usb.py (SysEx framing, limits) and tools/check_submodule.py (a scratch git repository).
   add_test(NAME CardenzaHostToolsTests COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/host_tools_test.py)

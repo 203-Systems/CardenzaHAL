@@ -8,7 +8,6 @@
 #include <esp_err.h>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
-#include <esp_mac.h>
 #include <esp_now.h>
 #include <esp_timer.h>
 #include <esp_wifi.h>
@@ -16,6 +15,7 @@
 #include <freertos/queue.h>
 #include <freertos/task.h>
 
+#include "chip/chip.h"
 #include "net/internal/shared_use.h"
 #include "storage/app_dir.h"
 
@@ -294,7 +294,7 @@ bool Running()
 Address Self()
 {
     Address address;
-    esp_read_mac(address.bytes, ESP_MAC_WIFI_STA);
+    Chip::Address(Chip::Network::WifiStation, address.bytes);
     return address;
 }
 

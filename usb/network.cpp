@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cstring>
 
+#include "chip/chip.h"
 #include "usb/internal/dev.h"
 #include "usb/network_logic.h"
 #include "usb/usb.h"
@@ -29,7 +30,6 @@
 #include <esp_event.h>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
-#include <esp_mac.h>
 #include <esp_netif.h>
 #include <esp_netif_net_stack.h>
 #include <esp_timer.h>
@@ -62,7 +62,7 @@ void LoadMacs()
 {
     if (g_hostMacString[0] != '\0') return;
 #if CFG_TUD_NCM
-    esp_read_mac(g_deviceMac, ESP_MAC_ETH);
+    Chip::Address(Chip::Network::Ethernet, g_deviceMac);
 #endif
     NetLogic::HostMac(g_deviceMac, g_hostMac);
     NetLogic::MacString(g_hostMac, g_hostMacString);

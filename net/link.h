@@ -10,9 +10,9 @@
 // other both are asked, and either may ask a device in range. How it works
 // and what goes over the air: docs/LINK.md; the rules themselves, without a board: net/link_core.h.
 //
-// Link takes Now for itself (its group, its channel), so a firmware uses one or the other. Nothing runs until Start,
-// no task of its own ever does: the firmware calls Tick from its loop, about every 10 ms. A loop that stops for a while
-// (a project being loaded) costs nothing: the times that count are taken as the frames come.
+// Link takes Now for itself (its group, its channel), so a firmware uses one or the other. Nothing runs until Start.
+// From then on a task of its own (priority 8 on core 0, 4 KB of stack, in PSRAM when there is some) hears and speaks, so
+// a firmware whose loop stops for a while (a project being loaded) stays with the others all the same.
 // Any task may call these but the audio task and interrupts: a lock is held for some microseconds.
 namespace CardenzaHAL::Link {
 
@@ -46,7 +46,8 @@ namespace CardenzaHAL::Link {
     bool Start(const char* name);
     void Stop();
     bool Running();
-    // Reads what came and sends what is due.
+    // Reads what came and sends what is due. Link's task does it every 5 ms and at once after a change; a firmware need
+    // not, and may.
     void Tick();
     Status GetStatus();
 

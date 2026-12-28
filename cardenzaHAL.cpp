@@ -3,6 +3,7 @@
 #include <esp_log.h>
 #include <sdkconfig.h>
 
+#include "chip/chip.h"
 #include "net/presence.h"
 #include "system/internal/hooks.h"
 #include "screenshot/screenshot.h"
@@ -51,6 +52,10 @@ bool Init()
     // A firmware that keeps crashing right after its start goes back to the Launcher (Kconfig
     // CONFIG_CARDENZA_HAL_CRASH_LOOP_LAUNCHER), before anything of it runs again.
     System::detail::CheckCrashLoop();
+
+    // Who this board is (chip/chip.h), before any module asks; from here because reading it asks the flash chip,
+    // which only a stack in internal RAM may.
+    (void)Chip::Get();
 
     g_initReport.system = System::Init();
     LogModuleResult("system", g_initReport.system, false);

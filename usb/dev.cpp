@@ -29,6 +29,7 @@
 #include <freertos/queue.h>
 #include <freertos/task.h>
 
+#include "chip/chip.h"
 #include "system/settings.h"
 #include "system/settings_logic.h"
 
@@ -40,13 +41,9 @@
 
 #include <driver/i2c_master.h>
 #include <esp_app_desc.h>
-#include <esp_chip_info.h>
-#include <esp_flash.h>
 #include <esp_heap_caps.h>
-#include <esp_mac.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
-#include <esp_rom_sys.h>
 #include <esp_sleep.h>
 #include <esp_system.h>
 #include <esp_timer.h>
@@ -55,9 +52,6 @@
 #include <freertos/queue.h>
 #include <freertos/task.h>
 #include <spi_flash_mmap.h>
-#if CONFIG_SPIRAM
-#include <esp_psram.h>
-#endif
 #if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH && CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF
 #include <esp_core_dump.h>
 #define CARDENZA_DEV_COREDUMP_SUMMARY 1
@@ -314,44 +308,6 @@ class FlashReader {
 // PSRAM only (or nothing): the channel never takes the firmware's internal RAM for its buffers.
 void* SlowAlloc(std::size_t bytes) { return heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
 
-const char* ResetName(esp_reset_reason_t reason)
-{
-    switch (reason)
-    {
-        case ESP_RST_POWERON: return "power-on";
-        case ESP_RST_EXT: return "external";
-        case ESP_RST_SW: return "software";
-        case ESP_RST_PANIC: return "panic";
-        case ESP_RST_INT_WDT: return "interrupt-watchdog";
-        case ESP_RST_TASK_WDT: return "task-watchdog";
-        case ESP_RST_WDT: return "watchdog";
-        case ESP_RST_DEEPSLEEP: return "deep-sleep";
-        case ESP_RST_BROWNOUT: return "brownout";
-        case ESP_RST_SDIO: return "sdio";
-        case ESP_RST_USB: return "usb";
-        case ESP_RST_JTAG: return "jtag";
-        case ESP_RST_EFUSE: return "efuse";
-        case ESP_RST_PWR_GLITCH: return "power-glitch";
-        case ESP_RST_CPU_LOCKUP: return "cpu-lockup";
-        default: return "unknown";
-    }
-}
-
-const char* WakeupName(esp_sleep_wakeup_cause_t cause)
-{
-    switch (cause)
-    {
-        case ESP_SLEEP_WAKEUP_EXT0: return "ext0";
-        case ESP_SLEEP_WAKEUP_EXT1: return "ext1";
-        case ESP_SLEEP_WAKEUP_TIMER: return "timer";
-        case ESP_SLEEP_WAKEUP_TOUCHPAD: return "touchpad";
-        case ESP_SLEEP_WAKEUP_ULP: return "ulp";
-        case ESP_SLEEP_WAKEUP_GPIO: return "gpio";
-        case ESP_SLEEP_WAKEUP_UART: return "uart";
-        default: return "other";
-    }
-}
-
 void Hex(const uint8_t* bytes, std::size_t length, char* out)
 {
     static constexpr char kDigits[] = "0123456789abcdef";
@@ -411,28 +367,24 @@ void Info(Stream& stream)
             .End();
     else
         json.Null();
-    esp_chip_info_t chip = {};
-    esp_chip_info(&chip);
+    const Chip::Info& chip = Chip::Get();
     char revision[12];
-    std::snprintf(revision, sizeof(revision), "%u.%u", chip.revision / 100u, chip.revision % 100u);
-    uint8_t mac[6] = {};
-    esp_read_mac(mac, ESP_MAC_WIFI_STA);
-    char macText[18];
-    std::snprintf(macText, sizeof(macText), "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    uint32_t flashBytes = 0;
-    esp_flash_get_size(nullptr, &flashBytes);
-    std::size_t psramBytes = 0;
-#if CONFIG_SPIRAM
-    if (esp_psram_is_initialized()) psramBytes = esp_psram_get_size();
-#endif
+    std::snprintf(revision, sizeof(revision), "%u.%u", chip.revisionMajor, chip.revisionMinor);
+    char macText[Chip::kMacTextBytes];
+    Chip::MacText(chip.mac, macText);
+    char idText[Chip::kIdTextBytes];
+    Chip::IdText(chip.id, idText);
     json.Key("chip").Object();
-    json.Key("model").Str(chip.model == CHIP_ESP32S3 ? "ESP32-S3" : "ESP32");
+    json.Key("model").Str("ESP32-S3");
+    json.Key("part").Str(chip.part);
+    json.Key("id").Str(idText);
     json.Key("revision").Str(revision);
     json.Key("cores").Int(chip.cores);
-    json.Key("cpu_mhz").Uint(esp_rom_get_cpu_ticks_per_us());
+    json.Key("cpu_mhz").Uint(Chip::CpuMhz());
     json.Key("mac").Str(macText);
-    json.Key("flash_bytes").Uint(flashBytes);
-    json.Key("psram_bytes").Uint(psramBytes);
+    json.Key("flash_bytes").Uint(chip.flashBytes);
+    json.Key("flash_chip_bytes").Uint(chip.flashChipBytes);
+    json.Key("psram_bytes").Uint(chip.psramBytes);
     json.End();
     // The board, and how it shows up on USB (the serial number is the MAC: the same in the ROM's download mode
     // and the Launcher, so a computer matches the chip across them).
@@ -456,9 +408,9 @@ void Info(Stream& stream)
     json.End();
     json.Key("uptime_ms").Uint(static_cast<unsigned long long>(esp_timer_get_time() / 1000));
     const esp_reset_reason_t reason = esp_reset_reason();
-    json.Key("reset").Str(ResetName(reason));
+    json.Key("reset").Str(Chip::ResetName(reason));
     json.Key("wakeup");
-    if (reason == ESP_RST_DEEPSLEEP) json.Str(WakeupName(esp_sleep_get_wakeup_cause())); else json.Null();
+    if (reason == ESP_RST_DEEPSLEEP) json.Str(Chip::WakeupName(esp_sleep_get_wakeup_cause())); else json.Null();
     const InitReport& init = LastInitReport();
     json.Key("hal_init").Object()
         .Key("system").Bool(init.system).Key("keyboard").Bool(init.keyboard).Key("audio").Bool(init.audio)
@@ -530,8 +482,7 @@ void Partitions(Stream& stream)
     }
     std::sort(table, table + count, [](const esp_partition_t* a, const esp_partition_t* b) { return a->address < b->address; });
     const esp_partition_t* running = esp_ota_get_running_partition();
-    uint32_t flashBytes = 0;
-    esp_flash_get_size(nullptr, &flashBytes);
+    const uint32_t flashBytes = Chip::Get().flashBytes;
 
     AnswerSink sink{stream};
     Writer json(sink);

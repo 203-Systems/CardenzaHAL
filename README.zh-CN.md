@@ -740,7 +740,7 @@ close(fd);
 
 公开接口：[`net/link.h`](net/link.h)；行为，以及给其他固件的协议：[`docs/LINK.zh-CN.md`](docs/LINK.zh-CN.md)。
 
-两边用户都选“是”的设备（叠在一起时会问，也可以从列表里选）通过 ESP-NOW 共用一个速度、一个拍子和一个 PLAY / STOP，没有主机：`Link::Start(name)`、在固件循环里调用 `Link::Tick()`、`Link::GetStatus()`、给音序器用的 `Link::TimeOf(beat)`、`Link::Play()`、`Link::StopPlaying()`、`Link::SetTempo(milliBpm)`、`Link::Agree(id)`、`Link::Refuse(id)`、`Link::Leave()`。固件调用 `Start` 之前是关的，从不调用就不会链接进去。它占用 Now，所以一个固件里两者只能用一个。
+两边用户都选“是”的设备（叠在一起时会问，也可以从列表里选）通过 ESP-NOW 共用一个速度、一个拍子和一个 PLAY / STOP，没有主机：`Link::Start(name)`、`Link::GetStatus()`、给音序器用的 `Link::TimeOf(beat)`、`Link::Play()`、`Link::StopPlaying()`、`Link::SetTempo(milliBpm)`、`Link::Agree(id)`、`Link::Refuse(id)`、`Link::Leave()`。固件调用 `Start` 之前是关的，从不调用就不会链接进去。它占用 Now，所以一个固件里两者只能用一个。
 
 ## 社区在线服务（任何固件运行时都能收到）
 
@@ -829,6 +829,12 @@ HAL 附带了这块板子本身的事实，作为固件可以直接用的默认�
 - [`tools/cardenza_usb.py`](tools/cardenza_usb.py)：`usb/usb.h` 的电脑端。`list` 列出板子的 HID、MIDI 和音频设备；`command identify|reboot|launcher|download` 重启它（进 Launcher，或进 ROM 下载模式：固件开了 USB 就没有串口，要这样才能刷）；`console <秒数>` 打印控制台和日志；`app <文字>` 和固件自己的应用通道对话。固件自己的工具可以导入它。需要 `pip install hidapi`；MIDI 走 macOS 的 CoreMIDI。
 - [`tools/cardenza_flash.py`](tools/cardenza_flash.py)：刷机时不会抹掉 Launcher（见上）。
 - [`tools/check_submodule.py`](tools/check_submodule.py)：固件以 git 子模块使用 HAL 时，HAL 有本地改动、或停在上游 `main` 没有的提交上就报错，并且禁止从里面推送。每次构建前运行它，这样 HAL 的改动都在上游做，所有固件用的是同一份 HAL。
+
+## 芯片：ID、型号、存储
+
+公开接口：[`chip/chip.h`](chip/chip.h)；说明：[`docs/CHIP.zh-CN.md`](docs/CHIP.zh-CN.md)。
+
+`Chip::Get()` 里是板子能说出的关于自己的一切：芯片的 128 位唯一 ID（`IdText` 按 UUID 的样子写出来）、出厂 MAC、型号（“ESP32-S3R2”）和版本、闪存与 PSRAM、eFuse 锁住了什么。`Chip::Address(...)` 给出各个网络上的地址，`Chip::ResetName(...)` 说明板子为什么启动，`Chip::CpuMhz()` 和 `Chip::Temperature(...)` 是此刻的频率和温度。它是 HAL 的最底层：下面只有 ESP-IDF，别的模块都来问它。
 
 ## 版本与构建信息
 

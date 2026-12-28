@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "chip/text.h"
+
 // The USB device's pure decisions (usb/usb.h): which classes a firmware gets, the endpoints they take within
 // the ESP32-S3's budget, the serial number, the serial port's lines and the esptool reset it recognises, and
 // the playback's rate matching without a feedback endpoint. No ESP-IDF and no TinyUSB here: usb/usb.cpp uses
@@ -227,16 +229,7 @@ inline constexpr bool LandingPage(int mode, bool seen) { return mode == 1 || (mo
 // The serial number: the chip's MAC as USB-Serial-JTAG gives it (and so the ROM's download mode and the 203
 // Launcher, which run on it): "70:AF:09:BC:EB:30". A computer finds the same chip in every mode by it. `out`
 // holds 18 bytes.
-inline void SerialNumber(const uint8_t mac[6], char out[18])
-{
-    static constexpr char kDigits[] = "0123456789ABCDEF";
-    for (int index = 0; index < 6; ++index)
-    {
-        out[3 * index] = kDigits[mac[index] >> 4];
-        out[3 * index + 1] = kDigits[mac[index] & 15];
-        out[3 * index + 2] = index == 5 ? '\0' : ':';
-    }
-}
+inline void SerialNumber(const uint8_t mac[6], char out[18]) { Chip::MacText(mac, out); }
 
 // ---- The serial port's lines ------------------------------------------------------------------------------
 

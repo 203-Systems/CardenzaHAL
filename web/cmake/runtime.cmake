@@ -74,6 +74,7 @@ function(cardenza_web_hal_sources out_var)
         ${CARDENZA_WEB_HAL_DIR}/sample/internal/third_party_vorbis.c
         ${CARDENZA_WEB_HAL_DIR}/sample/internal/vorbis.cpp
         ${CARDENZA_WEB_DIR}/hal/camera.cpp
+        ${CARDENZA_WEB_DIR}/hal/chip.cpp
         ${CARDENZA_WEB_DIR}/hal/network.cpp
         ${CARDENZA_WEB_DIR}/hal/keyboard.cpp
         ${CARDENZA_WEB_DIR}/hal/now.cpp

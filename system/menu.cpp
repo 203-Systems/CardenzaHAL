@@ -11,8 +11,6 @@
 #include <driver/gpio.h>
 #include <driver/rtc_io.h>
 #include <esp_app_desc.h>
-#include <esp_flash.h>
-#include <esp_mac.h>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_ota_ops.h>
@@ -27,9 +25,6 @@
 #include <soc/rtc_cntl_reg.h>
 #include <soc/rtc_cntl_struct.h>
 #include <sdkconfig.h>
-#if CONFIG_SPIRAM
-#include <esp_psram.h>
-#endif
 #include <esp_vfs_fat.h>
 
 #include "board/pins.h"
@@ -43,8 +38,10 @@
 #include "screenshot/card.h"
 #include "screenshot/internal.h"
 #include "screenshot/logic.h"
+#include "chip/chip.h"
 #include "system/internal/hooks.h"
 #include "system/internal/key_task.h"
+#include "system/psram_task.h"
 #include "system/launcher.h"
 #include "system/menu/frame.h"
 #include "system/menu/logic.h"
@@ -272,17 +269,19 @@ void GatherAbout(detail::AboutInfo& about)
     const esp_app_desc_t* app = esp_app_get_description();
     std::snprintf(about.firmware, sizeof(about.firmware), "%.32s", app->project_name);
     std::snprintf(about.version, sizeof(about.version), "%.32s", app->version);
-    if (!LauncherVersion(about.launcher, sizeof(about.launcher))) about.launcher[0] = 0;
+    // It maps the Launcher's slot, which turns the cache off for a moment.
+    (void)System::OnInternalStack(
+        [](void* context) {
+            detail::AboutInfo& about = *static_cast<detail::AboutInfo*>(context);
+            if (!LauncherVersion(about.launcher, sizeof(about.launcher))) about.launcher[0] = 0;
+        },
+        &about, 3072);
     std::snprintf(about.hal, sizeof(about.hal), "%.16s%s", CARDENZA_HAL_COMMIT, CARDENZA_HAL_DIRTY ? "+" : "");
-    uint8_t mac[6] = {};
-    if (esp_read_mac(mac, ESP_MAC_WIFI_STA) == ESP_OK)
-        std::snprintf(about.mac, sizeof(about.mac), "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3],
-                      mac[4], mac[5]);
-    uint32_t flash = 0;
-    if (esp_flash_get_size(nullptr, &flash) == ESP_OK) about.flashBytes = flash;
-#if CONFIG_SPIRAM
-    about.psramBytes = static_cast<uint32_t>(esp_psram_get_size());
-#endif
+    const Chip::Info& chip = Chip::Get();
+    static_assert(sizeof(about.mac) >= Chip::kMacTextBytes);
+    Chip::MacText(chip.mac, about.mac);
+    about.flashBytes = chip.flashBytes;
+    about.psramBytes = chip.psramBytes;
     if (Storage::IsMounted())
     {
         uint64_t total = 0, free = 0;
@@ -313,7 +312,7 @@ void GatherAbout(detail::AboutInfo& about)
     esp_deep_sleep_start();
 }
 
-[[noreturn]] void Leave(Action action)
+[[noreturn]] void LeaveNow(Action action)
 {
     // What changed in the menu is in the flash before the board goes.
     (void)Settings::Flush();
@@ -342,6 +341,14 @@ void GatherAbout(detail::AboutInfo& about)
         case Action::PowerOff:
             PowerOff();
     }
+    esp_restart();
+}
+
+// The hook a firmware set may write the flash, and turning off turns the PSRAM off: from a stack in internal RAM.
+[[noreturn]] void Leave(Action action)
+{
+    (void)System::OnInternalStack([](void* chosen) { LeaveNow(*static_cast<Action*>(chosen)); }, &action, kStackBytes);
+    ESP_LOGE(kTag, "system menu: no memory to leave with the settings saved: restarting");
     esp_restart();
 }
 
@@ -798,7 +805,12 @@ void StartKeyTask()
 {
     using namespace CardenzaHAL::SystemMenu;
     if (g_started.exchange(true)) return;
-    if (xTaskCreate(KeyTask, "sys_menu", kStackBytes, nullptr, kPriority, &g_task) != pdPASS)
+#if CONFIG_CARDENZA_HAL_SYSTEM_MENU_PSRAM_STACK
+    const BaseType_t made = System::StartTaskInPsram(KeyTask, "sys_menu", kStackBytes, nullptr, kPriority, &g_task, tskNO_AFFINITY);
+#else
+    const BaseType_t made = xTaskCreate(KeyTask, "sys_menu", kStackBytes, nullptr, kPriority, &g_task);
+#endif
+    if (made != pdPASS)
     {
         ESP_LOGE(kTag, "system menu: no task");
         g_started.store(false);
