@@ -11,6 +11,12 @@
 #include <mutex>
 #include <thread>
 
+// esp_timer.h: microseconds since some moment.
+inline int64_t esp_timer_get_time()
+{
+    return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 using esp_err_t = int;
 #define ESP_OK 0
 #define ESP_FAIL (-1)

@@ -77,6 +77,7 @@ function(cardenza_web_hal_sources out_var)
         ${CARDENZA_WEB_DIR}/hal/network.cpp
         ${CARDENZA_WEB_DIR}/hal/keyboard.cpp
         ${CARDENZA_WEB_DIR}/hal/now.cpp
+        ${CARDENZA_WEB_DIR}/hal/link.cpp
         ${CARDENZA_WEB_DIR}/hal/presence.cpp
         ${CARDENZA_WEB_DIR}/hal/screenshot.cpp
         ${CARDENZA_WEB_DIR}/hal/settings.cpp

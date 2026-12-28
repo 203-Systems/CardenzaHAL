@@ -75,6 +75,7 @@ public:
 
 void OnReceived(const esp_now_recv_info_t* info, const uint8_t* frame, int length)
 {
+    const int64_t atUs = esp_timer_get_time();
     InUse use;
     if (!g_running.load() || info == nullptr || length <= 0) return;
     const uint8_t* data = nullptr;
@@ -90,6 +91,7 @@ void OnReceived(const esp_now_recv_info_t* info, const uint8_t* frame, int lengt
     message.broadcast = info->des_addr != nullptr &&
                         std::memcmp(info->des_addr, kBroadcast.bytes, sizeof(kBroadcast.bytes)) == 0;
     message.rssi = info->rx_ctrl != nullptr ? static_cast<int8_t>(info->rx_ctrl->rssi) : 0;
+    message.atUs = atUs;
     message.length = static_cast<uint8_t>(dataLength);
     std::memcpy(message.data, data, dataLength);
     if (xQueueSend(g_queue, &message, 0) == pdTRUE)

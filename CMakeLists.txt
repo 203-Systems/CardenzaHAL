@@ -23,6 +23,7 @@ if(COMMAND idf_component_register)
             net/connect_order.cpp
             net/http_request.cpp
             net/launcher_settings.cpp
+            net/link.cpp
             net/net.cpp
             net/now.cpp
             net/presence.cpp

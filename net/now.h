@@ -86,6 +86,7 @@ namespace CardenzaHAL::Now {
         Address from;
         bool broadcast = false;  // sent to everyone, not to this board alone
         int8_t rssi = 0;         // dBm
+        int64_t atUs = 0;        // when it came, on this board's clock (esp_timer_get_time)
         uint8_t length = 0;
         uint8_t data[kMaxRawData] = {};
     };

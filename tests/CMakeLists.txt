@@ -5,6 +5,7 @@
 # - key_legends_test: keyboard/legends.h, the key caps' legends.
 # - net_test: the pure parts of net/ (the Launcher's settings format, request checks, connect order).
 # - now_test: ESP-NOW (net/now.h): its frames, and net/now.cpp over a pretend radio (now_fakes/).
+# - link_test: 203 Link (net/link_core.h): devices with clocks of their own over an air that delays, loses, doubles.
 # - presence_test: the presence service's decisions (net/presence_logic.h) and the Launcher's restart ticket.
 # - system_menu_test: the system menu's pure parts (system/menu/logic.h).
 # - usb_logic_test: the USB device's classes and endpoints, its serial port's lines and esptool's reset, and
@@ -128,7 +129,7 @@ add_test(NAME CardenzaNetTests COMMAND CardenzaNetTests)
 
 # net/now_logic.h and net/now.cpp: ESP-NOW's frames, peers, queue, and giving way to Net, over a pretend radio.
 set(now_fake_include ${CMAKE_CURRENT_BINARY_DIR}/now-headers)
-foreach(header esp_err.h esp_heap_caps.h esp_log.h esp_mac.h esp_now.h esp_wifi.h
+foreach(header esp_err.h esp_heap_caps.h esp_log.h esp_mac.h esp_now.h esp_timer.h esp_wifi.h
     freertos/FreeRTOS.h freertos/queue.h freertos/task.h)
   file(WRITE ${now_fake_include}/${header} "#pragma once\n#include \"now_stub.h\"\n")
 endforeach()
@@ -137,6 +138,10 @@ add_executable(CardenzaNowTests now_test.cpp ${hal_root}/net/now.cpp ${cardenza_
 target_include_directories(CardenzaNowTests PRIVATE ${now_fake_include} ${CMAKE_CURRENT_SOURCE_DIR}/now_fakes ${hal_root})
 target_link_libraries(CardenzaNowTests PRIVATE Threads::Threads)
 add_test(NAME CardenzaNowTests COMMAND CardenzaNowTests)
+
+add_executable(CardenzaLinkTests link_test.cpp ${cardenza_test_guard})
+target_include_directories(CardenzaLinkTests PRIVATE ${hal_root})
+add_test(NAME CardenzaLinkTests COMMAND CardenzaLinkTests)
 
 # net/presence_logic.h (the presence service's decisions: allowed hosts, the inbox answer, the handover
 # plan, backoff, giving way to audio and RAM) and system/launcher.h (the Launcher's restart ticket).
