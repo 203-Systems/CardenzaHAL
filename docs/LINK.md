@@ -37,7 +37,7 @@ As Ableton Link: nobody is the master.
 - **Linking**: only when the users of both agree (`Agree`), never by itself. There are two ways to the question (`Status::offer`):
   - Laying the two on each other: both hear the other as loud as only stacked devices do (`kNearDbm`) for 0.8 s, and both are asked. A touch is enough, the question stays.
   - From the list (`Status::peers`): `Agree` on one asks the other, across the room too.
-- **Not by accident**: a question goes away after 15 s. After an answer it comes again only once the two were apart for 3 s, after none only once they were apart for a minute, so two that are on in one pocket ask once and then keep quiet. How loud a device is depends on the angle, hands and cases as well as on the distance, which is why it only asks.
+- **Not by accident**: a question goes away after 15 s. After an answer it comes again only once the two were apart for 3 s, after none only once they were apart for a minute, so two that are on in one pocket ask once and then keep quiet. A device that got a no, or no answer, can ask the same one again only after a minute; the one asked can choose it from its own list at any time. How loud a device is depends on the angle, hands and cases as well as on the distance, which is why it only asks.
 - Of the two, the one in a group takes the other in, else the one that plays, else the one with the smaller id.
 - **Leaving**: `Leave`, or 3 s without being heard. When the device whose clock the group follows goes, the time goes on.
 - A device that was switched off is linked anew.

@@ -123,19 +123,20 @@ public:
     // ---- Who is linked with whom: only two that both agree.
     // The device this one's user is to be asked about, 0: none. It was laid on this one (a touch is enough, the
     // question stays), or it asks. A question goes away by itself after kAskMs, and does not come again until the two
-    // were apart, or the other asks anew.
+    // were apart, or the other asks anew (a minute after a no, or no answer).
     uint32_t Offer(int64_t nowUs)
     {
         for (Slot& slot : slots_)
         {
             const Peer& peer = slot.peer;
             const bool open = peer.id != 0 && peer.id != wantId_ && (group_ == 0 || peer.group != group_) &&
-                              (slot.laid || (peer.asks && !slot.askSettled));
+                              (slot.laid || (peer.asks && !slot.askSettled && nowUs >= slot.deafUntilUs));
             if (!open) { slot.offeredUs = 0; continue; }
             if (slot.offeredUs == 0) slot.offeredUs = nowUs;
             if (nowUs - slot.offeredUs < int64_t{kAskMs} * 1000) return peer.id;
             Settle(slot);
             slot.quiet = true;
+            slot.deafUntilUs = nowUs + int64_t{kQuietMs} * 1000;
         }
         return 0;
     }
@@ -145,7 +146,7 @@ public:
         Slot* const slot = Find(id);
         if (slot == nullptr || (group_ != 0 && slot->peer.group == group_)) return;
         Settle(*slot);
-        slot->refusedUs = 0;
+        slot->refusedUs = slot->deafUntilUs = 0;
         slot->peer.refused = false;
         wantId_ = id;
         wantUntilUs_ = nowUs + int64_t{kAskMs} * 1000;
@@ -155,7 +156,12 @@ public:
     // No: to a question, or this device's own yes taken back.
     void Refuse(uint32_t id, int64_t nowUs)
     {
-        if (Slot* const slot = Find(id); slot != nullptr) Settle(*slot);
+        if (Slot* const slot = Find(id); slot != nullptr)
+        {
+            // Its next asking raises no question for a while: a no is a no.
+            if (wantId_ != id) slot->deafUntilUs = nowUs + int64_t{kQuietMs} * 1000;
+            Settle(*slot);
+        }
         if (wantId_ == id) wantId_ = 0;
         refuseId_ = id;
         refuseUntilUs_ = nowUs + 1000000;
@@ -308,6 +314,7 @@ private:
         int64_t refusedUs = 0;     // when it last said no
         bool nearSettled = false;  // laid on this one and answered, until it is taken off
         bool askSettled = false;   // its own asking answered, until it asks anew
+        int64_t deafUntilUs = 0;   // no question for its asking before this
         std::size_t samples = 0;
         int64_t offset[kSamples] = {};
         int64_t roundTrip[kSamples] = {};

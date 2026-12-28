@@ -194,10 +194,22 @@ void TestAsking()
     bool refused = false;
     for (std::size_t i = 0; i < count; ++i) refused = refused || (peers[i].id == 102 && peers[i].refused);
     assert(refused && world[0].Waiting() == 0 && Offer(world, 2) == 0 && world[0].Group() == 0 && world[2].Group() == 0);
-    world.Run(3000);
+    // A no is a no for a minute, however often it asks; whoever is asked can still choose it.
+    for (int second = 0; second < 57; ++second)
+    {
+        if (world[0].Waiting() == 0) world[0].Agree(102, world.Local(0));
+        world.Run(1000);
+        assert(Offer(world, 2) == 0 && world[0].Members() == 0);
+    }
+    world.Run(20000);
     world[0].Agree(102, world.Local(0));
     world.Run(500);
     assert(Offer(world, 2) == 100);
+    world[2].Refuse(100, world.Local(2));
+    world.Run(3000);
+    world[0].Agree(102, world.Local(0));
+    world.Run(500);
+    assert(Offer(world, 2) == 0);
     world[2].Agree(100, world.Local(2));
     world.Run(1000);
     assert(world[0].Members() == 2 && world[2].Members() == 2 && world[1].Members() == 0);
