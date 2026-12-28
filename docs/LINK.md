@@ -32,6 +32,7 @@ As Ableton Link: nobody is the master.
 - **STOP**: everyone. A firmware may keep PLAY and STOP to itself and only follow tempo and beat; it then starts on the shared bar line.
 - **Joining**: two devices that both hear each other as loud as only stacked ones do (`kNearDbm`) for 0.8 s. The one in a group takes the other in, else the one that plays, else the one with the smaller id.
 - **Leaving**: `Leave`, or 3 s without being heard. When the device whose clock the group follows goes, the time goes on.
+- A device that was switched off is laid on the group again to come back.
 - Up to 8 devices.
 
 In a test with 10% of the frames lost the devices' beats were at most 0.15 ms apart, with 30% lost 0.8 ms (`tests/link_test.cpp`, several cores over a pretend air).
@@ -61,9 +62,11 @@ Beacon, ten times a second and three quick ones 10 ms apart after a change:
 | 1 | 0 |
 | 1 | 1: it knows the group's time |
 | 1 | how many echoes follow, 0 to 7 |
+| 2 | 0 |
 
-An echo, 13 bytes, for every device it hears: that device's id (4), the sent time in its last beacon (4), when that came on this device's clock (4, us, low 32 bits), how loud (1, signed, dBm).
+That is 63 bytes. Then an echo, 13 bytes, for every device it hears: that device's id (4), the sent time in its last beacon (4), when that came on this device's clock (4, us, low 32 bits), how loud (1, signed, dBm).
 
 - **Timeline**: the highest revision counts, the higher author id when two are equal. A change raises the revision by one.
 - **Group time**: the clock of the group's member with the smallest id. The others work out how far theirs is from it from the echoes (half the difference of the two ways), take the quickest of the last few round trips, and follow it slowly; more than 20 ms off, at once.
+- **Later versions** may add bytes after the echoes: pass over them. A time more than 2^50 us from 0 is none: drop the frame.
 - **New frame types** take another first byte than `B`; a device drops those it does not know.

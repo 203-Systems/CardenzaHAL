@@ -23,6 +23,7 @@ inline constexpr uint32_t kGoneMs = 3000;           // not heard for this long: 
 inline constexpr uint32_t kStackMs = 800;           // this near for this long: laid on each other
 inline constexpr uint32_t kStartLeadMs = 80;        // PLAY takes effect this much later, so that all have heard it (alone: at once)
 inline constexpr double kBeatsPerBar = 4.0;
+inline constexpr int64_t kMaxTimeUs = int64_t{1} << 50;  // 35 years: no clock is there, a time past it is not one
 
 struct Timeline {
     uint32_t revision = 0;  // 0: none yet
@@ -183,6 +184,7 @@ public:
         const bool inStep = *at++ != 0;
         const std::size_t echoes = *at++;
         if (id == 0 || id == id_ || theirs.milliBpm < 10000 || theirs.milliBpm > 999000) return;
+        if (groupUs < -kMaxTimeUs || groupUs > kMaxTimeUs || theirs.beatZeroUs < -kMaxTimeUs || theirs.beatZeroUs > kMaxTimeUs) return;
         if (length < kHeadBytes + echoes * kEchoBytes) return;
 
         Forget(atUs);
@@ -195,6 +197,7 @@ public:
             *slot = Slot{};
             peer.id = id;
         }
+        if (peer.group != group) slot->samples = 0;  // another time, or it started again and its clock with it
         std::memcpy(peer.name, name, kNameBytes);
         for (char& c : peer.name) c = c != 0 && (c < ' ' || c > '~') ? '?' : c;
         peer.group = group;

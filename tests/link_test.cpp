@@ -193,6 +193,41 @@ void TestInStep(double loss)
     assert(world[0].Members() == 4 && world.Apart({0, 1, 2, 3}, 10000) < 1500);
 }
 
+// Switched off and on so quickly that the other never missed it: its clock begins again, and with it the group's when it
+// has the smallest id. Laid on again the two are in step.
+void TestRestart()
+{
+    World world(2);
+    world.Lay(0, 1, -15);
+    world.Run(30000);
+    assert(world[0].Members() == 2);
+    world.devices[0].core = std::make_unique<Core>(100, "CARDENZA", kNear);
+    world.devices[0].startUs = -world.nowUs;
+    world.Run(4000);
+    assert(world[0].Group() != 0 && world[0].Group() == world[1].Group());
+    world[1].Play(world.Local(1));
+    world.Run(1000);
+    const double apart = world.Apart({0, 1}, 5000);
+    assert(world[0].Now().playing && apart < 1500);
+}
+
+// Bytes after the echoes are a later version's: passed over. Times no clock has are not taken.
+void TestLaterVersions()
+{
+    World world(2);
+    uint8_t beacon[Core::kBeaconBytes] = {};
+    const std::size_t length = world[1].MakeBeacon(world.Local(1), beacon);
+    std::vector<uint8_t> longer(beacon, beacon + length);
+    longer.resize(length + 20, 0xA5);
+    Peer peers[kMaxPeers];
+    world[0].Hear(longer.data(), longer.size(), -50, world.Local(0), 1);
+    assert(world[0].Peers(peers, kMaxPeers) == 1 && peers[0].id == 101);
+    World other(2);
+    beacon[45] = 0x7F;  // the highest byte of beat 0's time
+    other[0].Hear(beacon, length, -50, other.Local(0), 1);
+    assert(other[0].Peers(peers, kMaxPeers) == 0);
+}
+
 void TestBadFrames()
 {
     World world(2);
@@ -223,6 +258,8 @@ int main()
     TestInStep(0);
     TestInStep(0.1);
     TestInStep(0.3);
+    TestRestart();
+    TestLaterVersions();
     TestBadFrames();
     std::puts("link: ok");
 }
