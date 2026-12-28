@@ -51,7 +51,9 @@ namespace CardenzaHAL::System {
             xTaskNotifyGiveIndexed(call.caller, 0);
             vTaskDelete(nullptr);
         };
-        if (xTaskCreate(run, "sys_internal", stackBytes, &call, uxTaskPriorityGet(nullptr), nullptr) != pdPASS) return false;
+        // On the caller's core: an interrupt the work allocates stays where the caller would have had it.
+        if (xTaskCreatePinnedToCore(run, "sys_internal", stackBytes, &call, uxTaskPriorityGet(nullptr), nullptr, xTaskGetCoreID(nullptr)) != pdPASS)
+            return false;
         while (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) == 0) {}
         return true;
     }
