@@ -14,7 +14,7 @@ using namespace CardenzaHAL::Link;
 
 namespace {
 
-constexpr int8_t kNear = -30;
+constexpr int8_t kNear = -18;
 
 struct World {
     struct Device {
@@ -97,44 +97,133 @@ struct World {
     }
 };
 
+// Laid on each other for a moment, then both users say yes.
+void Pair(World& world, std::size_t a, std::size_t b)
+{
+    world.Lay(a, b, -12);
+    for (int i = 0; i < 100 && world[a].Offer(world.Local(a)) != world[b].Id(); ++i) world.Run(100);
+    assert(world[a].Offer(world.Local(a)) == world[b].Id());
+    world.Lay(a, b, -60);
+    world.Run(4000);
+    assert(world[a].Offer(world.Local(a)) == world[b].Id());
+    world[a].Agree(world[b].Id(), world.Local(a));
+    for (int i = 0; i < 100 && world[b].Offer(world.Local(b)) != world[a].Id(); ++i) world.Run(100);
+    assert(world[b].Offer(world.Local(b)) == world[a].Id());
+    world[b].Agree(world[a].Id(), world.Local(b));
+    for (int i = 0; i < 30 && (world[a].Group() == 0 || world[a].Group() != world[b].Group()); ++i) world.Run(100);
+}
+uint32_t Offer(World& world, std::size_t i) { return world[i].Offer(world.Local(i)); }
+
 void TestStacking()
 {
     World world(2);
-    world.Run(5000);  // beside each other on a table: nothing
-    assert(world[0].Group() == 0 && world[1].Group() == 0 && world[0].Members() == 0);
+    world.Lay(0, 1, -25);
+    world.Run(5000);  // beside each other on a table: no question
+    assert(Offer(world, 0) == 0 && Offer(world, 1) == 0 && world[0].Members() == 0);
     Peer peers[kMaxPeers];
     assert(world[0].Peers(peers, kMaxPeers) == 1 && peers[0].id == 101 && !peers[0].near && std::string(peers[0].name) == "CARDENZA");
-    world.Lay(0, 1, -15);
+    world.Lay(0, 1, -12);
     world.Run(400);  // passed over: nothing
     world.Lay(0, 1, -60);
     world.Run(2000);
-    assert(world[0].Group() == 0);
-    world.Lay(0, 1, -15);
-    world.Run(2500);
-    assert(world[0].Group() != 0 && world[0].Group() == world[1].Group() && world[0].Members() == 2);
+    assert(Offer(world, 0) == 0);
+    // Laid on each other both are asked, and nothing happens until both said yes.
+    world.Lay(0, 1, -12);
+    world.Run(2000);
+    assert(Offer(world, 0) == 101 && Offer(world, 1) == 100 && world[0].Group() == 0);
+    world[0].Agree(101, world.Local(0));
+    world.Run(2000);
+    assert(world[0].Group() == 0 && world[1].Group() == 0 && world[0].Waiting() == 101 && Offer(world, 0) == 0 && Offer(world, 1) == 100);
+    assert(world[1].Peers(peers, kMaxPeers) == 1 && peers[0].asks);
+    world[1].Agree(100, world.Local(1));
+    world.Run(1000);
+    assert(world[0].Group() != 0 && world[0].Group() == world[1].Group() && world[0].Members() == 2 && world[1].Members() == 2);
     assert(world[0].InStep() && world[1].InStep() && world[0].Joins() == 1 && world[1].Joins() == 1);
+    assert(world[0].Waiting() == 0 && world[1].Waiting() == 0 && Offer(world, 0) == 0 && Offer(world, 1) == 0);
     world.Lay(0, 1, -60);  // taken apart: still linked
     world.Run(5000);
     assert(world[0].Members() == 2);
-    // Leaving while laid on it does not join it again at once; taken off and laid on again does.
-    world.Lay(0, 1, -15);
+    // Leaving while laid on it asks nobody again at once; taken off and laid on again does.
+    world.Lay(0, 1, -12);
     world.Run(2000);
     world[1].Leave();
     world.Run(5000);
-    assert(world[1].Group() == 0);
+    assert(world[1].Group() == 0 && Offer(world, 1) == 0);
     world.Lay(0, 1, -60);
-    world.Run(2000);
-    world.Lay(0, 1, -15);
-    world.Run(2500);
+    world.Run(5000);
+    Pair(world, 0, 1);
     assert(world[1].Group() == world[0].Group() && world[1].Members() == 2);
+}
+
+// Two that are on in one pocket: one question, nobody answers, nothing is linked, and shifting about asks no more.
+void TestPocket()
+{
+    World world(2);
+    int questions = 0;
+    bool open = false;
+    for (int second = 0; second < 600; ++second)
+    {
+        world.Lay(0, 1, second % 7 == 3 || second % 60 < 10 ? -30 : -12);
+        world.Run(1000);
+        const bool now = Offer(world, 0) != 0;
+        if (now && !open) ++questions;
+        open = now;
+        assert(world[0].Group() == 0 && world[1].Group() == 0);
+    }
+    assert(questions == 1 && !open);
+    // One key pressed in there is one yes: still nothing, and it lapses.
+    world[0].Agree(101, world.Local(0));
+    world.Run(1000);
+    assert(Offer(world, 1) == 100);
+    for (int i = 0; i < 200; ++i) { world.Run(100); (void)Offer(world, 1); }
+    assert(world[0].Waiting() == 0 && Offer(world, 1) == 0 && world[0].Group() == 0 && world[1].Group() == 0);
+}
+
+// From the list, across the room; a no, and a yes the second time.
+void TestAsking()
+{
+    World world(3);
+    world.Run(1000);
+    world[0].Agree(102, world.Local(0));
+    world.Run(500);
+    assert(Offer(world, 2) == 100 && Offer(world, 1) == 0);
+    world[2].Refuse(100, world.Local(2));
+    world.Run(500);
+    Peer peers[kMaxPeers];
+    const std::size_t count = world[0].Peers(peers, kMaxPeers);
+    bool refused = false;
+    for (std::size_t i = 0; i < count; ++i) refused = refused || (peers[i].id == 102 && peers[i].refused);
+    assert(refused && world[0].Waiting() == 0 && Offer(world, 2) == 0 && world[0].Group() == 0 && world[2].Group() == 0);
+    world.Run(3000);
+    world[0].Agree(102, world.Local(0));
+    world.Run(500);
+    assert(Offer(world, 2) == 100);
+    world[2].Agree(100, world.Local(2));
+    world.Run(1000);
+    assert(world[0].Members() == 2 && world[2].Members() == 2 && world[1].Members() == 0);
+    // Two groups meet: the one with the smaller id keeps its own.
+    World pairs(4);
+    Pair(pairs, 0, 1);
+    Pair(pairs, 2, 3);
+    assert(pairs[0].Group() != pairs[2].Group());
+    Pair(pairs, 0, 2);
+    pairs.Run(500);
+    assert(pairs[2].Group() == pairs[0].Group() && pairs[0].Members() == 3 && pairs[3].Members() == 1);
+    // Taking a yes back.
+    pairs[0].Agree(103, pairs.Local(0));
+    pairs.Run(300);
+    assert(Offer(pairs, 3) == 100);
+    pairs[0].Refuse(103, pairs.Local(0));
+    pairs.Run(300);
+    assert(Offer(pairs, 3) == 0);
 }
 
 void TestOneSided()
 {
     World world(2);
-    world.loud[0][1] = -15;  // only one of the two hears the other that loud
+    world.loud[0][1] = -12;  // only one of the two hears the other that loud
     world.Run(5000);
-    assert(world[0].Group() == 0 && world[1].Group() == 0);
+    assert(Offer(world, 0) == 0 && Offer(world, 1) == 0);
 }
 
 void TestInStep(double loss)
@@ -146,9 +235,8 @@ void TestInStep(double loss)
     // The one that plays is the one the others come to, whatever the ids.
     for (std::size_t other : {std::size_t{0}, std::size_t{1}, std::size_t{3}})
     {
-        world.Lay(2, other, -15);
-        world.Run(4000);
-        world.Lay(2, other, -60);
+        Pair(world, 2, other);
+        world.Run(1000);
         assert(world[other].Group() == world[2].Group() && world[other].Now().playing && world[other].Now().milliBpm == 97000);
     }
     assert(world[2].Members() == 4);
@@ -198,12 +286,14 @@ void TestInStep(double loss)
 void TestRestart()
 {
     World world(2);
-    world.Lay(0, 1, -15);
+    Pair(world, 0, 1);
     world.Run(30000);
     assert(world[0].Members() == 2);
     world.devices[0].core = std::make_unique<Core>(100, "CARDENZA", kNear);
     world.devices[0].startUs = -world.nowUs;
-    world.Run(4000);
+    world.Run(1000);
+    assert(world[0].Group() == 0);
+    Pair(world, 0, 1);
     assert(world[0].Group() != 0 && world[0].Group() == world[1].Group());
     world[1].Play(world.Local(1));
     world.Run(1000);
@@ -254,6 +344,8 @@ void TestBadFrames()
 int main()
 {
     TestStacking();
+    TestPocket();
+    TestAsking();
     TestOneSided();
     TestInStep(0);
     TestInStep(0.1);

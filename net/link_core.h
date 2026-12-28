@@ -8,8 +8,9 @@
 //   theirs is from it (the beacons carry when they were sent and when the others' came: the way there and back) and
 //   follow it slowly. When that member goes, the next one's time goes on where it was.
 // - the timeline (tempo, where beat 0 was, playing or not) has a revision: a change raises it, the highest one wins.
-// - the group: two devices laid on each other hear each other far louder than any others do. Both hearing that for
-//   kStackMs joins them: a device in a group before one that is not, one that plays before one that does not.
+// - the group: two devices are linked when both agree to it (Agree), never by themselves. Laid on each other they hear
+//   each other far louder than any others do: after kStackMs of that each has a question for its user (Offer), as it has
+//   when the other asks. Of the two the one in a group takes the other in, else the one that plays, else the smaller id.
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -21,7 +22,11 @@ inline constexpr std::size_t kNameBytes = 12;       // of a device's name, zeros
 inline constexpr uint32_t kBeaconEveryMs = 100;
 inline constexpr uint32_t kGoneMs = 3000;           // not heard for this long: out of range or off
 inline constexpr uint32_t kStackMs = 800;           // this near for this long: laid on each other
+inline constexpr uint32_t kApartMs = 3000;          // not so near for this long: taken off, a question may come again
+inline constexpr uint32_t kQuietMs = 60000;         // the same after a question nobody answered: two in one pocket
+inline constexpr uint32_t kAskMs = 15000;           // a question, and a yes the other has not answered, last this long
 inline constexpr uint32_t kStartLeadMs = 80;        // PLAY takes effect this much later, so that all have heard it (alone: at once)
+inline constexpr int kNearHoldDb = 4;
 inline constexpr double kBeatsPerBar = 4.0;
 inline constexpr int64_t kMaxTimeUs = int64_t{1} << 50;  // 35 years: no clock is there, a time past it is not one
 
@@ -48,6 +53,8 @@ struct Peer {
     int8_t rssiThere = -127;  // how loud this device is there, as it says
     int64_t heardUs = 0;
     bool near = false;        // laid on this one, both say
+    bool asks = false;        // it agrees to be linked with this device
+    bool refused = false;     // it said no, some seconds ago
 };
 
 class Core {
@@ -109,9 +116,52 @@ public:
     {
         group_ = 0;
         synced_ = false;
-        inviteId_ = 0;
-        for (Slot& slot : slots_) slot.settled = true;  // still laid on it: not joined again until taken off once
+        wantId_ = 0;
+        for (Slot& slot : slots_) slot.nearSettled = slot.peer.near;  // still laid on it: no question until taken off once
     }
+
+    // ---- Who is linked with whom: only two that both agree.
+    // The device this one's user is to be asked about, 0: none. It was laid on this one (a touch is enough, the
+    // question stays), or it asks. A question goes away by itself after kAskMs, and does not come again until the two
+    // were apart, or the other asks anew.
+    uint32_t Offer(int64_t nowUs)
+    {
+        for (Slot& slot : slots_)
+        {
+            const Peer& peer = slot.peer;
+            const bool open = peer.id != 0 && peer.id != wantId_ && (group_ == 0 || peer.group != group_) &&
+                              (slot.laid || (peer.asks && !slot.askSettled));
+            if (!open) { slot.offeredUs = 0; continue; }
+            if (slot.offeredUs == 0) slot.offeredUs = nowUs;
+            if (nowUs - slot.offeredUs < int64_t{kAskMs} * 1000) return peer.id;
+            Settle(slot);
+            slot.quiet = true;
+        }
+        return 0;
+    }
+    // Yes: to a question, or from a list of the devices in range, whose user is then asked. Linked once both said it.
+    void Agree(uint32_t id, int64_t nowUs)
+    {
+        Slot* const slot = Find(id);
+        if (slot == nullptr || (group_ != 0 && slot->peer.group == group_)) return;
+        Settle(*slot);
+        slot->refusedUs = 0;
+        slot->peer.refused = false;
+        wantId_ = id;
+        wantUntilUs_ = nowUs + int64_t{kAskMs} * 1000;
+        if (refuseId_ == id) refuseId_ = 0;
+        Soon();
+    }
+    // No: to a question, or this device's own yes taken back.
+    void Refuse(uint32_t id, int64_t nowUs)
+    {
+        if (Slot* const slot = Find(id); slot != nullptr) Settle(*slot);
+        if (wantId_ == id) wantId_ = 0;
+        refuseId_ = id;
+        refuseUntilUs_ = nowUs + 1000000;
+        Soon();
+    }
+    uint32_t Waiting() const { return wantId_; }  // said yes to, and not linked yet; 0: nobody
 
     // ---- What goes over the air.
     // Whether a beacon is due: ten times a second, and three quick ones after a change.
@@ -129,13 +179,15 @@ public:
         Forget(nowUs);
         sentUs_ = nowUs;
         if (urgent_ != 0) --urgent_;
-        if (inviteId_ != 0 && nowUs > inviteUntilUs_) inviteId_ = 0;
+        if (nowUs > wantUntilUs_) wantId_ = 0;
+        if (nowUs > refuseUntilUs_) refuseId_ = 0;
+        const bool refusing = refuseId_ != 0;
         uint8_t* at = out;
         *at++ = 'B';
-        *at++ = timeline_.playing ? 1 : 0;
+        *at++ = static_cast<uint8_t>((timeline_.playing ? 1 : 0) | (refusing ? 2 : 0));
         Put(at, id_, 4);
         Put(at, group_, 4);
-        Put(at, inviteId_, 4);
+        Put(at, refusing ? refuseId_ : wantId_, 4);
         Put(at, static_cast<uint32_t>(nowUs), 4);
         Put(at, static_cast<uint64_t>(nowUs + offsetUs_), 8);
         Put(at, timeline_.revision, 4);
@@ -167,10 +219,11 @@ public:
     {
         if (length < kHeadBytes || data[0] != 'B') return;
         const uint8_t* at = data + 1;
-        const bool playing = (*at++ & 1) != 0;
+        const uint8_t flags = *at++;
+        const bool playing = (flags & 1) != 0;
         const uint32_t id = static_cast<uint32_t>(Get(at, 4));
         const uint32_t group = static_cast<uint32_t>(Get(at, 4));
-        const uint32_t invite = static_cast<uint32_t>(Get(at, 4));
+        const uint32_t whom = static_cast<uint32_t>(Get(at, 4));
         const uint32_t sentUs = static_cast<uint32_t>(Get(at, 4));
         const int64_t groupUs = static_cast<int64_t>(Get(at, 8));
         Timeline theirs;
@@ -221,16 +274,18 @@ public:
             if (both < 50000) roundTripUs = both;
         }
 
-        Stacked(*slot, playing, atUs, random);
-        if (invite == id_ && peer.near && group != 0 && group != group_)
+        Stacked(*slot, atUs);
+        const bool refuses = whom == id_ && (flags & 2) != 0;
+        if (refuses)
         {
-            group_ = group;
-            synced_ = false;
-            inviteId_ = 0;
-            timeline_ = theirs;
-            ++joins_;
-            for (Slot& other : slots_) other.samples = 0;
+            slot->refusedUs = atUs;
+            if (wantId_ == id) wantId_ = 0;
         }
+        peer.refused = slot->refusedUs != 0 && atUs - slot->refusedUs < int64_t{kGoneMs} * 1000;
+        peer.asks = whom == id_ && !refuses;
+        if (!peer.asks) slot->askSettled = false;
+        if (wantId_ == id && group_ != 0 && group == group_) wantId_ = 0;  // done
+        if (wantId_ == id && peer.asks) Join(peer, theirs, atUs, random);
         if (group_ == 0 || group != group_) return;
         if (theirs.NewerThan(timeline_)) timeline_ = theirs;
         if (id != Reference() || !inStep || roundTripUs < 0) return;
@@ -246,7 +301,13 @@ private:
         Peer peer;
         uint32_t theirSentUs = 0;
         int64_t nearSinceUs = 0;
-        bool settled = false;  // laid on this one and dealt with, until it is taken off
+        int64_t lastNearUs = 0;
+        bool laid = false;         // was laid on this one, which is still to be answered
+        bool quiet = false;        // nobody answered that
+        int64_t offeredUs = 0;     // since when its question stands
+        int64_t refusedUs = 0;     // when it last said no
+        bool nearSettled = false;  // laid on this one and answered, until it is taken off
+        bool askSettled = false;   // its own asking answered, until it asks anew
         std::size_t samples = 0;
         int64_t offset[kSamples] = {};
         int64_t roundTrip[kSamples] = {};
@@ -267,8 +328,27 @@ private:
     {
         ++timeline_.revision;
         timeline_.author = id_;
+        Soon();
+    }
+    void Soon()
+    {
         urgent_ = 3;
         sentUs_ -= int64_t{kBeaconEveryMs} * 1000;
+    }
+
+    Slot* Find(uint32_t id)
+    {
+        for (Slot& slot : slots_)
+            if (id != 0 && slot.peer.id == id) return &slot;
+        return nullptr;
+    }
+    static void Settle(Slot& slot)
+    {
+        slot.nearSettled = slot.nearSettled || slot.peer.near || slot.laid;
+        slot.laid = false;
+        slot.quiet = false;
+        slot.askSettled = slot.askSettled || slot.peer.asks;
+        slot.offeredUs = 0;
     }
 
     void Forget(int64_t nowUs)
@@ -304,36 +384,51 @@ private:
         return smallest == 0xFFFFFFFFu ? id_ : smallest;
     }
 
-    void Stacked(Slot& slot, bool theyPlay, int64_t nowUs, uint32_t random)
+    void Stacked(Slot& slot, int64_t nowUs)
     {
         Peer& peer = slot.peer;
-        const int limit = slot.nearSinceUs != 0 ? nearDbm_ - 6 : nearDbm_;  // once near, a little fainter still is
+        const int limit = slot.nearSinceUs != 0 ? nearDbm_ - kNearHoldDb : nearDbm_;  // once near, a little fainter still is
         if (peer.rssi < limit || peer.rssiThere < limit)
         {
             slot.nearSinceUs = 0;
-            slot.settled = false;
             peer.near = false;
+            // Two in one pocket shift about: only a while apart is taken off.
+            if (nowUs - slot.lastNearUs > int64_t{slot.quiet ? kQuietMs : kApartMs} * 1000) slot.nearSettled = slot.quiet = false;
             return;
         }
         if (slot.nearSinceUs == 0) slot.nearSinceUs = nowUs;
+        slot.lastNearUs = nowUs;
         peer.near = nowUs - slot.nearSinceUs >= int64_t{kStackMs} * 1000;
-        if (!peer.near || slot.settled) return;
-        slot.settled = true;
-        if (group_ != 0 && peer.group == group_) return;
-        // Which of the two the other joins: both come to the same answer.
+        if (peer.near && !slot.nearSettled && (group_ == 0 || peer.group != group_)) slot.laid = true;
+    }
+
+    // Both agreed. Which of the two the other joins: both come to the same answer.
+    void Join(const Peer& peer, const Timeline& theirs, int64_t nowUs, uint32_t random)
+    {
         const int mine = (group_ != 0 ? 2 : 0) + (timeline_.playing ? 1 : 0);
-        const int its = (peer.group != 0 ? 2 : 0) + (theyPlay ? 1 : 0);
-        if (mine < its || (mine == its && peer.id < id_)) return;
-        if (group_ == 0)
+        const int its = (peer.group != 0 ? 2 : 0) + (theirs.playing ? 1 : 0);
+        if (mine > its || (mine == its && id_ < peer.id))
         {
-            group_ = random != 0 ? random : id_;
-            synced_ = true;
-            ++joins_;
-            if (timeline_.revision == 0) timeline_.revision = 1;
+            if (group_ == 0)
+            {
+                group_ = random != 0 ? random : id_;
+                synced_ = true;
+                ++joins_;
+                if (timeline_.revision == 0) timeline_.revision = 1;
+                Soon();
+            }
+            // This yes stands until the other is in.
+            if (wantUntilUs_ < nowUs + 3000000) wantUntilUs_ = nowUs + 3000000;
+            return;
         }
-        inviteId_ = peer.id;
-        inviteUntilUs_ = nowUs + 3000000;
-        urgent_ = 3;
+        if (peer.group == 0) return;  // it makes one now
+        group_ = peer.group;
+        synced_ = false;
+        wantId_ = 0;
+        timeline_ = theirs;
+        ++joins_;
+        for (Slot& other : slots_) other.samples = 0;
+        Soon();
     }
 
     void Follow(Slot& slot, int64_t offset, int64_t roundTripUs)
@@ -362,8 +457,10 @@ private:
     Slot slots_[kMaxPeers];
     int64_t sentUs_ = -1000000;
     int urgent_ = 0;
-    uint32_t inviteId_ = 0;
-    int64_t inviteUntilUs_ = 0;
+    uint32_t wantId_ = 0;  // agreed to; goes out in every beacon
+    int64_t wantUntilUs_ = 0;
+    uint32_t refuseId_ = 0;
+    int64_t refuseUntilUs_ = 0;
     uint32_t joins_ = 0;
 };
 

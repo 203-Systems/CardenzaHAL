@@ -8,6 +8,8 @@ void Stop() {}
 bool Running() { return false; }
 void Tick() {}
 Status GetStatus() { return {}; }
+void Agree(uint32_t) {}
+void Refuse(uint32_t) {}
 void Leave() {}
 void SetTempo(uint32_t) {}
 void Play() {}

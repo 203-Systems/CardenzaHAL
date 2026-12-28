@@ -82,8 +82,22 @@ Status GetStatus()
     status.joins = g_core->Joins();
     status.timeline = g_core->Now();
     status.offsetUs = g_core->OffsetUs();
+    status.offer = g_core->Offer(esp_timer_get_time());
+    status.waiting = g_core->Waiting();
     status.peerCount = g_core->Peers(status.peers, kMaxPeers);
     return status;
+}
+
+void Agree(uint32_t peerId)
+{
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_core != nullptr) g_core->Agree(peerId, esp_timer_get_time());
+}
+
+void Refuse(uint32_t peerId)
+{
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_core != nullptr) g_core->Refuse(peerId, esp_timer_get_time());
 }
 
 void Leave()

@@ -2,7 +2,7 @@
 
 [简体中文](LINK.zh-CN.md)
 
-[`net/link.h`](../net/link.h) gives 203 devices near each other one tempo, one beat and one PLAY / STOP. Lay two on each other and they are linked; take them apart and they stay linked, as long as they hear each other. It runs over ESP-NOW ([`net/now.h`](../net/now.h)): no router, no cable, no USB endpoint.
+[`net/link.h`](../net/link.h) gives 203 devices near each other one tempo, one beat and one PLAY / STOP. Lay two on each other, say yes on both, and they are linked; take them apart and they stay linked, as long as they hear each other. It runs over ESP-NOW ([`net/now.h`](../net/now.h)): no router, no cable, no USB endpoint.
 
 It is off until a firmware calls `Link::Start()`, and not linked into one that never does.
 
@@ -20,7 +20,11 @@ const int64_t at = Link::TimeOf(nextSixteenth / 4.0);
 Link::Play();            // everyone, at beat 0
 Link::StopPlaying();     // everyone
 Link::SetTempo(97500);   // everyone, thousandths of a BPM; the beat goes on where it is
-Link::Leave();           // out of the group, until it is laid on another again
+Link::Leave();           // out of the group
+
+// linking: a question for the user, or a device they choose from the list
+if (link.offer != 0) { /* "Link with ...?" */ Link::Agree(link.offer); /* or Link::Refuse(link.offer) */ }
+Link::Agree(link.peers[i].id);                // asks its user; link.waiting until they answer
 ```
 
 ## How it behaves
@@ -30,12 +34,21 @@ As Ableton Link: nobody is the master.
 - **Tempo**: whoever changes it last sets it for all.
 - **PLAY**: everyone starts at beat 0 together, 80 ms after the key (so that all have heard it); a device by itself at once. A device that comes into a group that plays starts on the next bar line (a bar is 4 beats).
 - **STOP**: everyone. A firmware may keep PLAY and STOP to itself and only follow tempo and beat; it then starts on the shared bar line.
-- **Joining**: two devices that both hear each other as loud as only stacked ones do (`kNearDbm`) for 0.8 s. The one in a group takes the other in, else the one that plays, else the one with the smaller id.
+- **Linking**: only when the users of both agree (`Agree`), never by itself. There are two ways to the question (`Status::offer`):
+  - Laying the two on each other: both hear the other as loud as only stacked devices do (`kNearDbm`) for 0.8 s, and both are asked. A touch is enough, the question stays.
+  - From the list (`Status::peers`): `Agree` on one asks the other, across the room too.
+- **Not by accident**: a question goes away after 15 s. After an answer it comes again only once the two were apart for 3 s, after none only once they were apart for a minute, so two that are on in one pocket ask once and then keep quiet. How loud a device is depends on the angle, hands and cases as well as on the distance, which is why it only asks.
+- Of the two, the one in a group takes the other in, else the one that plays, else the one with the smaller id.
 - **Leaving**: `Leave`, or 3 s without being heard. When the device whose clock the group follows goes, the time goes on.
-- A device that was switched off is laid on the group again to come back.
+- A device that was switched off is linked anew.
 - Up to 8 devices.
 
-In a test with 10% of the frames lost the devices' beats were at most 0.15 ms apart, with 30% lost 0.8 ms (`tests/link_test.cpp`, several cores over a pretend air).
+| Two Cardenzas at 7 dBm (2026-12-28) | |
+| --- | --- |
+| stacked | -12 dBm both ways, single frames -19 to -11 |
+| side by side, 2-3 cm between them | -25 and -26 dBm, single frames -32 to -25 |
+
+In a test with 10% of the frames lost the devices' beats were well under 1 ms apart, with 30% lost too (`tests/link_test.cpp`, several cores over a pretend air).
 
 ## The protocol
 
@@ -48,10 +61,10 @@ Beacon, ten times a second and three quick ones 10 ms apart after a change:
 | Bytes | |
 | --- | --- |
 | 1 | `42` (B) |
-| 1 | bit 0: playing |
+| 1 | bit 0: playing; bit 1: the id below is refused |
 | 4 | the sender's id: the last four bytes of its Wi-Fi address, the first of them highest; never 0 |
 | 4 | its group, 0: none |
-| 4 | the id it invites into its group, 0: nobody |
+| 4 | the id it agrees to be linked with (bit 1: says no to, for 1 s), 0: nobody |
 | 4 | when this was sent, on its own clock (us, low 32 bits) |
 | 8 | the same moment in the group's time (us) |
 | 4 | the timeline's revision |
@@ -66,6 +79,7 @@ Beacon, ten times a second and three quick ones 10 ms apart after a change:
 
 That is 63 bytes. Then an echo, 13 bytes, for every device it hears: that device's id (4), the sent time in its last beacon (4), when that came on this device's clock (4, us, low 32 bits), how loud (1, signed, dBm).
 
+- **Joining**: a device takes another's group only when both name each other here and that group is not 0. The one that stays (in a group, else playing, else the smaller id) makes a group when it has none and names the other until it sees it in there.
 - **Timeline**: the highest revision counts, the higher author id when two are equal. A change raises the revision by one.
 - **Group time**: the clock of the group's member with the smallest id. The others work out how far theirs is from it from the echoes (half the difference of the two ways), take the quickest of the last few round trips, and follow it slowly; more than 20 ms off, at once.
 - **Later versions** may add bytes after the echoes: pass over them. A time more than 2^50 us from 0 is none: drop the frame.

@@ -814,7 +814,7 @@ Small messages (242 bytes) straight from one board to others, with no router and
 
 Public API: [`net/link.h`](net/link.h); behaviour and the protocol for other firmwares: [`docs/LINK.md`](docs/LINK.md).
 
-Devices laid on each other share one tempo, one beat and one PLAY / STOP over ESP-NOW, with no master: `Link::Start(name)`, `Link::Tick()` from the firmware's loop, `Link::GetStatus()`, `Link::TimeOf(beat)` for the sequencer, `Link::Play()`, `Link::StopPlaying()`, `Link::SetTempo(milliBpm)`, `Link::Leave()`. Off until a firmware calls `Start`, and not linked when it never does. It uses Now, so a firmware has the one or the other.
+Devices whose users both say yes (asked when one is laid on the other, or chosen from a list) share one tempo, one beat and one PLAY / STOP over ESP-NOW, with no master: `Link::Start(name)`, `Link::Tick()` from the firmware's loop, `Link::GetStatus()`, `Link::TimeOf(beat)` for the sequencer, `Link::Play()`, `Link::StopPlaying()`, `Link::SetTempo(milliBpm)`, `Link::Agree(id)`, `Link::Refuse(id)`, `Link::Leave()`. Off until a firmware calls `Start`, and not linked when it never does. It uses Now, so a firmware has the one or the other.
 
 ## Community presence (reachable while any firmware runs)
 

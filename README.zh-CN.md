@@ -740,7 +740,7 @@ close(fd);
 
 公开接口：[`net/link.h`](net/link.h)；行为，以及给其他固件的协议：[`docs/LINK.zh-CN.md`](docs/LINK.zh-CN.md)。
 
-叠在一起的设备通过 ESP-NOW 共用一个速度、一个拍子和一个 PLAY / STOP，没有主机：`Link::Start(name)`、在固件循环里调用 `Link::Tick()`、`Link::GetStatus()`、给音序器用的 `Link::TimeOf(beat)`、`Link::Play()`、`Link::StopPlaying()`、`Link::SetTempo(milliBpm)`、`Link::Leave()`。固件调用 `Start` 之前是关的，从不调用就不会链接进去。它占用 Now，所以一个固件里两者只能用一个。
+两边用户都选“是”的设备（叠在一起时会问，也可以从列表里选）通过 ESP-NOW 共用一个速度、一个拍子和一个 PLAY / STOP，没有主机：`Link::Start(name)`、在固件循环里调用 `Link::Tick()`、`Link::GetStatus()`、给音序器用的 `Link::TimeOf(beat)`、`Link::Play()`、`Link::StopPlaying()`、`Link::SetTempo(milliBpm)`、`Link::Agree(id)`、`Link::Refuse(id)`、`Link::Leave()`。固件调用 `Start` 之前是关的，从不调用就不会链接进去。它占用 Now，所以一个固件里两者只能用一个。
 
 ## 社区在线服务（任何固件运行时都能收到）
 
