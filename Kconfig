@@ -33,8 +33,9 @@ menu "CardenzaHAL"
             device and Download mode. While it is open the firmware keeps running,
             but its frames are not sent, it sees no key and the key lights show the menu's keys.
 
-            Costs: a task with a 3 KB stack that reads GPIO0 every 10 ms, about 10 KB of flash (words and
-            glyphs); nothing else until the menu opens. At run time CardenzaHAL::SystemMenu::Enable(false)
+            Costs: a task with a 5 KB stack that reads GPIO0 every 10 ms, about 40 KB of flash, half of it the
+            drawing and letters it shares with the screenshots (docs/FEATURES.md); nothing else until it
+            opens. At run time CardenzaHAL::SystemMenu::Enable(false)
             switches it off, for a firmware that needs HOME itself (HOME + space stays the screenshot).
 
     config CARDENZA_HAL_SYSTEM_MENU_PSRAM_STACK

@@ -355,6 +355,7 @@ CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 
 (or `"components/CardenzaHAL/board/partitions.csv"` to use the HAL's file directly).
 
+- What the HAL puts in your firmware, what each feature costs and the line that leaves it out: [docs/FEATURES.md](https://github.com/203-Systems/CardenzaHAL/blob/main/docs/FEATURES.md). Keep the defaults until the image is too large or internal RAM runs short; the first to go is then community presence (`CONFIG_CARDENZA_HAL_PRESENCE=n`: 610 KB of flash, 20 KB of internal RAM and more while Wi-Fi is up). Never switch off USB's start or the way back to the Launcher after crashes.
 - Keep the default console (UART0, with USB-Serial-JTAG as its second output) and the default log level (INFO): the community's boot check reads that log. A console only on USB prints nothing there (a warning, see [Checks](#5-what-the-community-checks)). On the board `CardenzaHAL::Init` starts USB and the console follows it to the HAL's system channel (where `203cli log` reads it); in the boot check's emulator there is no USB and it stays where it is.
 - No secure boot or flash encryption: the Launcher installs plain, unsigned app images.
 - Debug builds may add [`board/sdkconfig.debug`](https://github.com/203-Systems/CardenzaHAL/blob/main/board/sdkconfig.debug) (a hung task restarts the board with a backtrace).
