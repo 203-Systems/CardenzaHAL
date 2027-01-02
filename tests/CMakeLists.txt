@@ -2,6 +2,7 @@
 #   cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir build-tests
 # - logic_test, key_count_guard_test: the pure calculations the HAL runs on the device (key debounce and
 #   the key-count guard, LED frames, the backlight curve).
+# - level_test: audio/level.h, the output level every firmware aims for and its meter; limiter_test: audio/limiter.h, which keeps a mix under full scale.
 # - key_legends_test: keyboard/legends.h, the key caps' legends.
 # - net_test: the pure parts of net/ (the Launcher's settings format, request checks, connect order).
 # - chip_test: the chip's facts (chip/chip.cpp, chip/text.h) over a pretend chip (chip_fakes/); chip_layer_test.py:
@@ -198,6 +199,16 @@ endif()
 add_executable(CardenzaSettingsTests settings_test.cpp ${hal_root}/system/settings_logic.cpp ${cardenza_test_guard})
 target_include_directories(CardenzaSettingsTests PRIVATE ${hal_root})
 add_test(NAME CardenzaSettingsTests COMMAND CardenzaSettingsTests)
+
+# audio/level.h: how loud a firmware's output should be, and the meter that checks it (docs/LEVELS.md).
+add_executable(CardenzaOutputLevelTests level_test.cpp ${cardenza_test_guard})
+target_include_directories(CardenzaOutputLevelTests PRIVATE ${hal_root})
+add_test(NAME CardenzaOutputLevelTests COMMAND CardenzaOutputLevelTests)
+
+# audio/limiter.h: the mix's last step, float to 16 bits under the ceiling (docs/LEVELS.md).
+add_executable(CardenzaLimiterTests limiter_test.cpp ${cardenza_test_guard})
+target_include_directories(CardenzaLimiterTests PRIVATE ${hal_root})
+add_test(NAME CardenzaLimiterTests COMMAND CardenzaLimiterTests)
 
 # mic/gain.h: a recording's gain, the firmware's (its factor, and samples times it without wrapping).
 add_executable(CardenzaMicGainTests mic_gain_test.cpp ${cardenza_test_guard})

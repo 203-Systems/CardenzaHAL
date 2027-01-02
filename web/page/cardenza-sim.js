@@ -380,13 +380,40 @@ registerProcessor('cardenza-output', CardenzaOutput);
     }
   }
 
+  // How loud the firmware plays, for its developer (docs/LEVELS.md; audio/level.h's Meter in JavaScript): the loudest
+  // 400 ms and the peak since the last reading, of what it wrote to I2S (the board's default volume is unity here).
+  const LEVEL_CHUNK = 2205; // 50 ms, eight to a window
+  let level = { ring: [], sum: 0, filled: 0, loudest: 0, peak: 0, frames: 0 };
+  function measureLevel(samples) {
+    for (let index = 0; index < samples.length; index++) {
+      const sample = Math.abs(samples[index]);
+      if (sample > level.peak) level.peak = sample;
+      level.sum += sample * sample;
+      if (++level.filled < LEVEL_CHUNK) continue;
+      level.ring.push(level.sum);
+      if (level.ring.length > 8) level.ring.shift();
+      if (level.ring.length === 8) level.loudest = Math.max(level.loudest, level.ring.reduce((a, b) => a + b, 0) / (8 * LEVEL_CHUNK));
+      level.sum = 0;
+      level.filled = 0;
+    }
+    level.frames += samples.length;
+  }
+  function takeLevel() {
+    const db = (amplitude) => (amplitude > 0 ? Math.max(-96, Math.round(200 * Math.log10(amplitude)) / 10) : -96);
+    const square = level.ring.length < 8 && level.frames > 0 ? (level.sum + level.ring.reduce((a, b) => a + b, 0)) / level.frames : level.loudest;
+    const reading = { rmsDb: db(Math.sqrt(square)), peakDb: db(level.peak), seconds: Math.round(level.frames / 441) / 100 };
+    level = { ring: [], sum: 0, filled: 0, loudest: 0, peak: 0, frames: 0 };
+    return reading;
+  }
+
   function drainAudio() {
     if (!instance) return;
     for (let guard = 0; guard < 64; guard++) {
       const count = instance._cardenza_web_audio_take();
       if (count <= 0) break;
-      if (!audio) continue; // no output yet: the frames are not heard, the firmware runs on
       const pointer = instance._cardenza_web_audio_buffer() >> 2;
+      measureLevel(instance.HEAPF32.subarray(pointer, pointer + count));
+      if (!audio) continue; // no output yet: the frames are not heard, the firmware runs on
       const samples = instance.HEAPF32.slice(pointer, pointer + count);
       audio.posted += count;
       audio.node.port.postMessage({ samples, position: instance._cardenza_web_audio_position() }, [samples.buffer]);
@@ -1068,6 +1095,8 @@ registerProcessor('cardenza-output', CardenzaOutput);
     tasks: () => (instance ? instance.UTF8ToString(instance._cardenza_web_tasks()) : ''),
     audio: () => (audio ? { state: audio.context.state, sampleRate: audio.context.sampleRate, latencyMs: audio.latencyFrames / 44.1,
       rms: audio.rms, peakRms: audio.peakRms, postedFrames: audio.posted, lateFrames: audio.lateFrames } : null),
+    // {rmsDb, peakDb, seconds} since the last call: the output level to aim for is in CardenzaHAL's docs/LEVELS.md.
+    level: takeLevel,
     restart: () => restart(3), // ESP_RST_SW
     app: (bytes) => appIn(Uint8Array.from(bytes)),
     // A screenshot as the buttons make it: {name, width, height, framed, color, blob}.

@@ -40,7 +40,7 @@ python3 components/CardenzaHAL/tools/cardenza.py build    # 首选的编译方�
 | 按键 | 56 键，4 行 × 14 列（编号 1..56）；同时最多可靠读出 4 个；键帽印着字符和 shift 后的字符，方向键在 `;` `.` `,` `/` 上 | [`keyboard/keyboard.h`](keyboard/keyboard.h)：`updateKeyList`、`keyList`、`isKeyPressing`；键帽：[`keyboard/legends.h`](keyboard/legends.h)；[键盘与按键灯](#键盘与按键灯) |
 | 按键灯 | 每个键下一颗单色 LED，16 级，外加总亮度 | [`keyboard/keyboard.h`](keyboard/keyboard.h)：`setLED`、`setLEDFrame`、`setLEDGlobalBrightness`、`enableLED`；[`keyboard/led_light.h`](keyboard/led_light.h) |
 | 屏幕 | 240 × 135 彩屏（RGB565），80 MHz SPI 接口的 ST7789，背光走 LEDC；整屏一帧约 8 ms | [`display/display.h`](display/display.h)：`Present`、`PresentChanged`、`SetBrightness`、`GetPanel`；[`display/presenter.h`](display/presenter.h)：`FramePacer`、`FrameStats`、`DoubleBuffer`；[屏幕显示](#屏幕显示) |
-| 喇叭 | ES8156 解码器，I2S，44.1 kHz 16 位，单声道喇叭（可用立体声声道） | [`audio/audio.h`](audio/audio.h)：`Init`、`GetTxChannel`、`SetVolume`；[音频输出](#音频输出) |
+| 喇叭 | ES8156 解码器，I2S，44.1 kHz 16 位，单声道喇叭（可用立体声声道） | [`audio/audio.h`](audio/audio.h)：`Init`、`GetTxChannel`、`SetVolume`；[`audio/level.h`](audio/level.h)：该放多响；[音频输出](#音频输出) |
 | 麦克风 | PDM，44.1 kHz 单声道；时钟和喇叭共用 GPIO43 | [`mic/mic.h`](mic/mic.h)；[麦克风与音频共用引脚](#麦克风与音频共用引脚) |
 | SD 卡 | microSD，4 线 SDMMC，FAT 挂在 `/sdcard` | [`storage/storage.h`](storage/storage.h)：`Init`、`IsMounted`、`CheckAfterIoError`；[`storage/app_dir.h`](storage/app_dir.h)：本固件的文件夹 `/sdcard/Apps/<AppName>`（[目录结构](docs/SD-CARD.zh-CN.md)）；[SD 卡存储](#sd-卡存储) |
 | HOME | 侧边键（GPIO0；按一下打开[系统菜单](#系统菜单任何固件里按-home)；插 USB 或复位时按住进 ROM 下载模式） | [`system/system.h`](system/system.h)：`GetFuncButton`；[Func、I2C 与红外](#funci2c-与红外) |
@@ -289,7 +289,7 @@ for (;;) {
 
 ES8156 输出采样率为 **44,100 Hz**，应用提供有符号 **16 位 PCM**，I2S 线上使用 **32 位时隙**。`Audio::Init()` 默认双声道，接收左右交错的采样。每帧只提供一个采样时，使用 `Audio::Init(I2S_SLOT_MODE_MONO)` 将其复制到左右两个时隙。切换声道模式前必须禁用原生 TX 通道。
 
-初始化后，由应用启用通道并写入 PCM。下面的函数会播放约一秒、较低电平的 440 Hz 音调，在 HAL 成功初始化后调用：
+初始化后，由应用启用通道并写入 PCM。下面的函数会播放约一秒的 440 Hz 音调，电平是一个单音的参考值（-18 dBFS RMS，[docs/LEVELS.zh-CN.md](docs/LEVELS.zh-CN.md)），音量是用户选的那一档，在 HAL 成功初始化后调用：
 
 ```cpp
 #include "audio/audio.h"
@@ -300,7 +300,7 @@ ES8156 输出采样率为 **44,100 Hz**，应用提供有符号 **16 位 PCM**�
 void PlayTone()
 {
     namespace Audio = CardenzaHAL::Audio;
-    if (!Audio::Init(I2S_SLOT_MODE_STEREO) || !Audio::SetVolume(30)) return;
+    if (!Audio::Init(I2S_SLOT_MODE_STEREO)) return;
     auto tx = Audio::GetTxChannel();
     ESP_ERROR_CHECK(i2s_channel_enable(tx));
 
@@ -309,7 +309,7 @@ void PlayTone()
     for (int block = 0; block < 345; ++block) {
         for (int frame = 0; frame < 128; ++frame, ++sampleIndex) {
             const auto sample = static_cast<int16_t>(
-                2000.0 * std::sin(6.283185307179586 * 440.0 * sampleIndex / 44100.0));
+                5834.0 * std::sin(6.283185307179586 * 440.0 * sampleIndex / 44100.0));
             pcm[frame * 2] = sample;
             pcm[frame * 2 + 1] = sample;
         }
@@ -322,6 +322,8 @@ void PlayTone()
 ```
 
 `i2s_channel_write()` 的长度单位是**字节**，超时单位是**毫秒**。实际音频任务应处理部分写入并连续供给音频块。采样生成、混音、PCM 转换和调度都由应用负责。
+
+**该放多响**，所有固件一样，板子的同一档音量才到处一样响：单音 -18 dBFS RMS（一次只响一个音的乐器 -15），全部一起响 -12，峰值不超过 -1 dBFS。[`audio/level.h`](audio/level.h) 里有这些值和一个电平表，[`audio/limiter.h`](audio/limiter.h) 是混音的最后一步（进 float，出 16 位，不削顶），说明见 [docs/LEVELS.zh-CN.md](docs/LEVELS.zh-CN.md)。
 
 `SetVolume(0..100)` 会缓存请求值，只有编解码器就绪时才写入硬件；未就绪或 I2C 写入失败时返回 `false`，不会自行初始化编解码器。`GetVolume()` 返回请求值，`IsCodecReady()` 返回编解码器状态。这个百分比在编解码器的范围上按 dB 线性（寄存器的 `percent * 191 / 100`，每步 0.5 dB），不是板子的音量设置：板子的音量由用户选（0–127 档，见[板子的设置](#板子的设置所有固件通用)），固件应当留给用户；固件自己调 `SetVolume` 会接管输出，直到那个设置再被改动。
 

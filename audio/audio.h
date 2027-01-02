@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <driver/i2s_std.h>
 
+// How loud to play, so that the board's volume means the same in every firmware: audio/level.h, docs/LEVELS.md.
 namespace CardenzaHAL::Audio {
     // Initialize I2S and the codec before enabling TX. HAL supplies temporary
     // zeroed-DMA clocks for codec startup and leaves a new TX disabled.

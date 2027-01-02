@@ -52,7 +52,8 @@ Above register 191 the codec adds digital gain, which clips a full-scale signal:
 From the quietest heard to full scale is 78 dB, 156 of the codec's steps: 127 levels hold it with the codec's own
 half decibel from -48 dB up and a whole decibel at the quiet end. Every level is exactly a register.
 
-**Recommended output.**
+**Recommended output.** How loud a firmware itself should play, so that a level is as loud in every one, is
+[LEVELS.md](LEVELS.md): one note -18 dBFS RMS (-15 on an instrument that plays one at a time), everything together -12.
 
 - Comfortable listening on headphones is around **level 43 (-42 dB)** with music normalised to full scale (about
   -10 dBFS RMS, CardenzaSynth's output). It is the default.

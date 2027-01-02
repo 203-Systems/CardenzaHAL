@@ -54,7 +54,7 @@ What the Cardenza has, and where it is in the HAL. Pins: [`board/pins.h`](board/
 | Keys | 56 keys, 4 rows × 14 columns (numbers 1..56); at most 4 held at once are read reliably; the caps print a character and a shifted one, the arrows are on `;` `.` `,` `/` | [`keyboard/keyboard.h`](keyboard/keyboard.h): `updateKeyList`, `keyList`, `isKeyPressing`; the caps: [`keyboard/legends.h`](keyboard/legends.h); [Keyboard and key LEDs](#keyboard-and-key-leds) |
 | Key lights | a single-colour LED under each key, 16 levels, and a global brightness | [`keyboard/keyboard.h`](keyboard/keyboard.h): `setLED`, `setLEDFrame`, `setLEDGlobalBrightness`, `enableLED`; [`keyboard/led_light.h`](keyboard/led_light.h) |
 | Screen | 240 × 135 colour (RGB565), ST7789 on SPI at 80 MHz, backlight on LEDC; a whole frame is about 8 ms | [`display/display.h`](display/display.h): `Present`, `PresentChanged`, `SetBrightness`, `GetPanel`; [`display/presenter.h`](display/presenter.h): `FramePacer`, `FrameStats`, `DoubleBuffer`; [Display](#display) |
-| Speaker | ES8156 codec, I2S, 44.1 kHz 16-bit, mono speaker (stereo slots available) | [`audio/audio.h`](audio/audio.h): `Init`, `GetTxChannel`, `SetVolume`; [Audio output](#audio-output) |
+| Speaker | ES8156 codec, I2S, 44.1 kHz 16-bit, mono speaker (stereo slots available) | [`audio/audio.h`](audio/audio.h): `Init`, `GetTxChannel`, `SetVolume`; [`audio/level.h`](audio/level.h): how loud to play; [Audio output](#audio-output) |
 | Microphone | PDM, 44.1 kHz mono; its clock shares GPIO43 with the speaker | [`mic/mic.h`](mic/mic.h); [Microphone and shared audio pins](#microphone-and-shared-audio-pins) |
 | SD card | microSD, 4-bit SDMMC, FAT at `/sdcard` | [`storage/storage.h`](storage/storage.h): `Init`, `IsMounted`, `CheckAfterIoError`; [`storage/app_dir.h`](storage/app_dir.h): this firmware's folder `/sdcard/Apps/<AppName>` ([layout](docs/SD-CARD.md)); [SD card storage](#sd-card-storage) |
 | HOME | the side key (GPIO0; a press opens the [system menu](#system-menu-press-home-in-any-firmware); held while plugging in USB or at a reset: the ROM's download mode) | [`system/system.h`](system/system.h): `GetFuncButton`; [Func button, I2C, and IR](#func-button-i2c-and-ir) |
@@ -302,7 +302,7 @@ Public API: [`audio/audio.h`](audio/audio.h).
 
 The ES8156 output runs at **44,100 Hz**, using signed 16-bit PCM in **32-bit I2S wire slots**. `Audio::Init()` defaults to stereo and consumes interleaved left/right samples. For one sample per frame, select `Audio::Init(I2S_SLOT_MODE_MONO)` to copy it to both wire slots. Disable the native TX channel before changing modes.
 
-After initialization, enable and write the native channel yourself. This function plays about one second of a quiet 440 Hz tone; call it after successful HAL initialization:
+After initialization, enable and write the native channel yourself. This function plays about one second of a 440 Hz tone at the level of one note (-18 dBFS RMS, [docs/LEVELS.md](docs/LEVELS.md)), at the volume the user chose; call it after successful HAL initialization:
 
 ```cpp
 #include "audio/audio.h"
@@ -313,7 +313,7 @@ After initialization, enable and write the native channel yourself. This functio
 void PlayTone()
 {
     namespace Audio = CardenzaHAL::Audio;
-    if (!Audio::Init(I2S_SLOT_MODE_STEREO) || !Audio::SetVolume(30)) return;
+    if (!Audio::Init(I2S_SLOT_MODE_STEREO)) return;
     auto tx = Audio::GetTxChannel();
     ESP_ERROR_CHECK(i2s_channel_enable(tx));
 
@@ -322,7 +322,7 @@ void PlayTone()
     for (int block = 0; block < 345; ++block) {
         for (int frame = 0; frame < 128; ++frame, ++sampleIndex) {
             const auto sample = static_cast<int16_t>(
-                2000.0 * std::sin(6.283185307179586 * 440.0 * sampleIndex / 44100.0));
+                5834.0 * std::sin(6.283185307179586 * 440.0 * sampleIndex / 44100.0));
             pcm[frame * 2] = sample;
             pcm[frame * 2 + 1] = sample;
         }
@@ -335,6 +335,8 @@ void PlayTone()
 ```
 
 `i2s_channel_write()` takes **bytes** and a timeout in **milliseconds**. Production audio should handle partial writes and continuously feed blocks from its audio task. The HAL leaves sample generation, mixing, PCM conversion, and scheduling to the application.
+
+**How loud to play** is the same for every firmware, so that the board's volume means the same everywhere: one note -18 dBFS RMS (-15 on an instrument that plays one at a time), everything together -12, no peak above -1 dBFS. [`audio/level.h`](audio/level.h) has the values and a meter, [`audio/limiter.h`](audio/limiter.h) the mix's last step (float in, 16 bits out, never clipping); the guide is [docs/LEVELS.md](docs/LEVELS.md).
 
 `SetVolume(0..100)` caches the requested volume and applies it only if the codec is ready. It returns `false` when the codec is unavailable or the I2C write fails; it does not initialize the codec. `GetVolume()` returns the requested level. Use `IsCodecReady()` to check codec state. The percent is linear in dB over the codec's range (`percent * 191 / 100` of its register, 0.5 dB a step): it is not the board's volume setting, which the user chooses (a level 0–127, [The board's settings](#the-boards-settings-the-same-in-every-firmware)) and which a firmware should leave to them; a `SetVolume` of your own takes the output over until that setting changes.
 
